@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Home,
   Sparkles,
@@ -6,16 +6,11 @@ import {
   Settings,
   MessageSquare,
   HelpCircle,
-  Minus,
-  EyeOff,
-  X,
   Pin,
   PinOff,
   Mouse,
   MouseOff,
   ChevronDown,
-  SlidersHorizontal,
-  Keyboard,
   RotateCcw,
   Trash2,
   ArrowUp,
@@ -29,10 +24,13 @@ type DesktopWindowApi = {
   minimize: () => Promise<void>;
   hide: () => Promise<void>;
   close: () => Promise<void>;
-  getState: () => Promise<{ alwaysOnTop: boolean; clickThrough: boolean; platform: string }>;
+  toggleMaximize: () => Promise<boolean>;
+  getState: () => Promise<{ alwaysOnTop: boolean; clickThrough: boolean; platform: string; compositor: string }>;
   setAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
   setClickThrough: (enabled: boolean) => Promise<boolean>;
   setOpacity: (value: number) => Promise<void>;
+  triggerShortcut: (action: string) => Promise<string>;
+  setupShortcuts: (de: string) => Promise<{ ok: boolean; output: string }>;
 };
 
 declare global {
@@ -46,7 +44,7 @@ declare global {
   }
 }
 
-type NavId = 'home' | 'ai-context' | 'history' | 'settings' | 'feedback' | 'help';
+type NavId = 'home' | 'ai-context' | 'history' | 'settings' | 'help';
 
 interface NavItem {
   id: NavId;
@@ -59,7 +57,6 @@ const navItems: NavItem[] = [
   { id: 'ai-context', label: 'AI Context', icon: <Sparkles size={16} /> },
   { id: 'history', label: 'History', icon: <History size={16} /> },
   { id: 'settings', label: 'Settings', icon: <Settings size={16} /> },
-  { id: 'feedback', label: 'Feedback', icon: <MessageSquare size={16} /> },
   { id: 'help', label: 'Help', icon: <HelpCircle size={16} /> },
 ];
 
@@ -98,10 +95,54 @@ const App: React.FC = () => {
     return () => window.desktopApp?.off('click-through-changed', onClickThroughChanged);
   }, [desktopWindow]);
 
-  // Apply transparency to window-level opacity
+  // ── Renderer-side keyboard shortcuts (Wayland-safe) ──────────────────────
+  // globalShortcut fails on GNOME/KDE Wayland without portal setup.
+  // Listening to keydown here works on every compositor as long as the
+  // window has focus — which is fine since these are in-app actions.
   useEffect(() => {
-    desktopWindow?.setOpacity(transparency);
-  }, [transparency, desktopWindow]);
+    const trigger = window.desktopApp?.window.triggerShortcut;
+    if (!trigger) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (!ctrl) return;
+
+      const key = e.key; // e.g. 'ArrowUp', '[', 'M', '\\'
+
+      // Don't fire if user is typing in an input / textarea / select
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      let action: string | null = null;
+
+      if (e.shiftKey) {
+        if (key === 'ArrowUp')   action = 'scroll-up';
+        if (key === 'ArrowDown') action = 'scroll-down';
+      } else {
+        if (key === 'ArrowUp')    action = 'move-up';
+        if (key === 'ArrowDown')  action = 'move-down';
+        if (key === 'ArrowLeft')  action = 'move-left';
+        if (key === 'ArrowRight') action = 'move-right';
+        if (key === '\\')         action = 'toggle-visibility';
+        if (key === 'm' || key === 'M') action = 'toggle-click-through';
+        if (key === '[')          action = 'nav-prev';
+        if (key === ']')          action = 'nav-next';
+      }
+
+      if (action) {
+        e.preventDefault();
+        trigger(action);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Apply transparency via CSS variable (setOpacity is a no-op on Wayland)
+  useEffect(() => {
+    document.documentElement.style.setProperty('--bg-alpha', String(transparency));
+  }, [transparency]);
 
   const toggleAlwaysOnTop = async () => {
     const next = !alwaysOnTop;
@@ -117,11 +158,14 @@ const App: React.FC = () => {
 
   return (
     <div className="app-root">
+      {/* Top drag bar for mouse dragging */}
+      <div className="top-drag-bar" />
+
       {/* Traffic light dots (macOS style but on Linux for aesthetics) */}
       <div className="traffic-lights">
-        <button className="tl tl-close" onClick={() => desktopWindow?.close()} title="Close" />
+        <button className="tl tl-close" onClick={() => desktopWindow?.close()} title="Close App" />
         <button className="tl tl-minimize" onClick={() => desktopWindow?.minimize()} title="Minimize" />
-        <button className="tl tl-hide" onClick={() => desktopWindow?.hide()} title="Hide" />
+        <button className="tl tl-maximize" onClick={() => desktopWindow?.toggleMaximize()} title="Maximize / Restore" />
       </div>
 
       {/* ── Sidebar ── */}
@@ -158,6 +202,45 @@ const App: React.FC = () => {
           </button>
         </div>
 
+        {/* ── Move window d-pad ── */}
+        <div className="sidebar-dpad" title="Click to move window">
+          <div className="dpad-row">
+            <button
+              className="dpad-btn"
+              title="Move Up"
+              onClick={() => desktopWindow?.triggerShortcut('move-up')}
+            >
+              <ArrowUp size={12} />
+            </button>
+          </div>
+          <div className="dpad-row">
+            <button
+              className="dpad-btn"
+              title="Move Left"
+              onClick={() => desktopWindow?.triggerShortcut('move-left')}
+            >
+              <ArrowLeft size={12} />
+            </button>
+            <div className="dpad-center" />
+            <button
+              className="dpad-btn"
+              title="Move Right"
+              onClick={() => desktopWindow?.triggerShortcut('move-right')}
+            >
+              <ArrowRight size={12} />
+            </button>
+          </div>
+          <div className="dpad-row">
+            <button
+              className="dpad-btn"
+              title="Move Down"
+              onClick={() => desktopWindow?.triggerShortcut('move-down')}
+            >
+              <ArrowDown size={12} />
+            </button>
+          </div>
+        </div>
+
         <div className="sidebar-version">v0.1.0</div>
       </aside>
 
@@ -176,7 +259,6 @@ const App: React.FC = () => {
             setFontSize={setFontSize}
           />
         )}
-        {activeView === 'feedback' && <FeedbackView />}
         {activeView === 'help' && <HelpView />}
       </main>
     </div>
@@ -366,52 +448,103 @@ const SettingsView: React.FC<SettingsViewProps> = ({ transparency, setTransparen
   </div>
 );
 
-/* ─────────────────────────────────────────────────────────
-   FEEDBACK VIEW
-───────────────────────────────────────────────────────── */
-const FeedbackView: React.FC = () => (
-  <div className="view-generic">
-    <h1 className="view-page-title">Feedback</h1>
-    <div className="empty-state">
-      <MessageSquare size={40} color="#444" />
-      <p>Have a suggestion or issue?</p>
-      <p className="empty-hint">Reach out via the community or GitHub.</p>
-    </div>
-  </div>
-);
+
 
 /* ─────────────────────────────────────────────────────────
    HELP VIEW
 ───────────────────────────────────────────────────────── */
-const HelpView: React.FC = () => (
-  <div className="view-help">
-    <h1 className="view-page-title">Help</h1>
-    <div className="help-section">
-      <h2 className="help-section-title">Keyboard Shortcuts</h2>
-      <div className="shortcuts-list">
-        {SHORTCUTS.map((sc) => (
-          <div className="shortcut-row" key={sc.label}>
-            <span className="shortcut-label">{sc.label}</span>
-            <kbd className="shortcut-key">{sc.keys}</kbd>
+const HelpView: React.FC = () => {
+  const [setupStatus, setSetupStatus] = React.useState<'idle' | 'running' | 'ok' | 'err'>('idle');
+  const [setupLog, setSetupLog] = React.useState('');
+  const [compositor, setCompositor] = React.useState<string>('');
+
+  React.useEffect(() => {
+    window.desktopApp?.window.getState().then((s) => setCompositor(s.compositor ?? ''));
+  }, []);
+
+  const de = compositor === 'kde' ? 'kde' : 'gnome';
+  const deLabel = compositor === 'kde' ? 'KDE Plasma' : 'GNOME';
+
+  const runSetup = async () => {
+    setSetupStatus('running');
+    setSetupLog('');
+    try {
+      const res = await window.desktopApp?.window.setupShortcuts(de);
+      if (res?.ok) {
+        setSetupStatus('ok');
+        setSetupLog(res.output);
+      } else {
+        setSetupStatus('err');
+        setSetupLog(res?.output ?? 'Unknown error');
+      }
+    } catch (e) {
+      setSetupStatus('err');
+      setSetupLog(String(e));
+    }
+  };
+
+  return (
+    <div className="view-help">
+      <h1 className="view-page-title">Help</h1>
+
+      {/* ── Wayland shortcut setup ── */}
+      <div className="help-section wayland-setup-section">
+        <h2 className="help-section-title">System Shortcuts (Wayland)</h2>
+        <p className="help-hint" style={{ marginBottom: '10px' }}>
+          On Wayland, apps can't grab global keys. Click below to register
+          shortcuts in {deLabel} so they work even when this window isn't focused.
+        </p>
+        <button
+          className={`setup-shortcuts-btn ${
+            setupStatus === 'ok' ? 'setup-ok' :
+            setupStatus === 'err' ? 'setup-err' :
+            setupStatus === 'running' ? 'setup-running' : ''
+          }`}
+          onClick={runSetup}
+          disabled={setupStatus === 'running'}
+        >
+          {setupStatus === 'running' && '⏳ Registering…'}
+          {setupStatus === 'ok'      && '✓ Shortcuts installed!'}
+          {setupStatus === 'err'     && '✗ Failed — see log below'}
+          {setupStatus === 'idle'    && `⌨ Register shortcuts in ${deLabel}`}
+        </button>
+        {setupLog && (
+          <pre className="setup-log">{setupLog}</pre>
+        )}
+      </div>
+
+      {/* ── Shortcut reference ── */}
+      <div className="help-section">
+        <h2 className="help-section-title">Keyboard Shortcuts</h2>
+        <div className="shortcuts-list">
+          {SHORTCUTS.map((sc) => (
+            <div className="shortcut-row" key={sc.label}>
+              <span className="shortcut-label">{sc.label}</span>
+              <kbd className="shortcut-key">{sc.keys}</kbd>
+            </div>
+          ))}
+        </div>
+        <p className="help-hint" style={{ marginTop: '8px', fontSize: '11px', color: '#666' }}>
+          * On GNOME, window move uses Ctrl+Super+Arrow to avoid workspace conflicts.
+        </p>
+      </div>
+
+      <div className="help-section">
+        <h2 className="help-section-title">Moving the window</h2>
+        <div className="help-arrow-grid">
+          <div className="arrow-row">
+            <ArrowUp size={22} className="arrow-key-icon" />
           </div>
-        ))}
+          <div className="arrow-row">
+            <ArrowLeft size={22} className="arrow-key-icon" />
+            <ArrowDown size={22} className="arrow-key-icon" />
+            <ArrowRight size={22} className="arrow-key-icon" />
+          </div>
+          <p className="help-hint">Hold <kbd className="shortcut-key">Ctrl</kbd> + arrow key</p>
+        </div>
       </div>
     </div>
-    <div className="help-section">
-      <h2 className="help-section-title">Moving the window</h2>
-      <div className="help-arrow-grid">
-        <div className="arrow-row">
-          <ArrowUp size={22} className="arrow-key-icon" />
-        </div>
-        <div className="arrow-row">
-          <ArrowLeft size={22} className="arrow-key-icon" />
-          <ArrowDown size={22} className="arrow-key-icon" />
-          <ArrowRight size={22} className="arrow-key-icon" />
-        </div>
-        <p className="help-hint">Hold <kbd className="shortcut-key">Ctrl</kbd> + arrow key</p>
-      </div>
-    </div>
-  </div>
-);
+  );
+};
 
 export default App;

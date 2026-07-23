@@ -1,69 +1,44 @@
 {
-  "name": "pluely-frontend",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "main": "electron/main.cjs",
-  "scripts": {
-    "dev": "vite",
-    "app": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && electron .\"",
-    "app:hyprland": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && ELECTRON_OZONE_PLATFORM_HINT=auto electron .\"",
-    "app:kde": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && ELECTRON_OZONE_PLATFORM_HINT=auto XDG_CURRENT_DESKTOP=KDE electron .\"",
-    "app:x11": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && ELECTRON_OZONE_PLATFORM_HINT=x11 electron .\"",
-    "build": "tsc && vite build",
-    "app:prod": "npm run build && cross-env NODE_ENV=production electron .",
-    "dist": "npm run build && electron-builder --dir",
-    "pack": "npm run build && electron-builder",
-    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "preview": "vite preview"
-  },
-  "build": {
-    "appId": "com.f-internship.desktop",
-    "productName": "Pluely",
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "package.json"
+    "name": "f_aiinterviews",
+    "productName": "f_aiinterviews",
+    "version": "0.7.0",
+    "description": "f_aiinterviews desktop overlay",
+    "main": "src/index.js",
+    "scripts": {
+        "start": "ELECTRON_OZONE_PLATFORM_HINT=x11 electron-forge start",
+        "app": "ELECTRON_OZONE_PLATFORM_HINT=x11 electron .",
+        "package": "electron-forge package",
+        "make": "electron-forge make",
+        "publish": "electron-forge publish",
+        "lint": "echo \"No linting configured\""
+    },
+    "keywords": [
+        "f_internship",
+        "f_internship desktop overlay"
     ],
-    "directories": {
-      "output": "release"
+    "author": {
+        "name": "f_internship",
+        "email": "dev@finternship.local"
     },
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "category": "Utility"
+    "license": "GPL-3.0",
+    "dependencies": {
+        "@google/genai": "^2.13.0",
+        "@huggingface/transformers": "^3.8.1",
+        "electron-squirrel-startup": "^1.0.1",
+        "ollama": "^0.6.3",
+        "ws": "^8.19.0"
     },
-    "mac": {
-      "target": [
-        "dmg"
-      ],
-      "category": "public.app-category.productivity"
-    },
-    "win": {
-      "target": [
-        "nsis"
-      ]
+    "devDependencies": {
+        "@electron-forge/cli": "^7.8.1",
+        "@electron-forge/maker-deb": "^7.8.1",
+        "@electron-forge/maker-dmg": "^7.8.1",
+        "@electron-forge/maker-rpm": "^7.8.1",
+        "@electron-forge/maker-squirrel": "^7.8.1",
+        "@electron-forge/maker-zip": "^7.8.1",
+        "@electron-forge/plugin-auto-unpack-natives": "^7.8.1",
+        "@electron-forge/plugin-fuses": "^7.8.1",
+        "@electron/fuses": "^1.8.0",
+        "@reforged/maker-appimage": "^5.0.0",
+        "electron": "^30.0.5"
     }
-  },
-  "dependencies": {
-    "lucide-react": "^0.414.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
-  },
-  "devDependencies": {
-    "@types/react": "^18.3.3",
-    "@types/react-dom": "^18.3.0",
-    "@typescript-eslint/eslint-plugin": "^7.15.0",
-    "@typescript-eslint/parser": "^7.15.0",
-    "@vitejs/plugin-react": "^4.3.1",
-    "concurrently": "^10.0.3",
-    "cross-env": "^10.1.0",
-    "electron": "^43.2.0",
-    "electron-builder": "^26.15.3",
-    "typescript": "^5.2.2",
-    "vite": "^5.3.4",
-    "wait-on": "^9.1.0"
-  }
 }
