@@ -1,0 +1,388 @@
+.app-container {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  color: #e0e0e0;
+  position: relative;
+  overflow: hidden;
+}
+
+.pluely-panel {
+  --panel-alpha: 0.8;
+  width: 90%;
+  max-width: 1000px;
+  height: 400px; /* Occupies around 25-30% of average screen height */
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  transition: background-color 0.3s ease, backdrop-filter 0.3s ease;
+  overflow: hidden;
+  -webkit-app-region: drag;
+}
+
+/* Header Styling */
+.pluely-header {
+  height: 60px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.logo-section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo-icon {
+  width: 24px;
+  height: 24px;
+  background: linear-gradient(135deg, #ff00ff, #00ffff);
+  border-radius: 6px;
+}
+
+.logo-text {
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: -0.5px;
+}
+
+.pluely-nav {
+  display: flex;
+  gap: 8px;
+  -webkit-app-region: no-drag;
+}
+
+.nav-item {
+  background: transparent;
+  border: none;
+  color: #a0a0a0;
+  padding: 8px 14px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: white;
+}
+
+.nav-item.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+}
+
+.header-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  -webkit-app-region: no-drag;
+}
+
+.action-btn {
+  background: transparent;
+  border: none;
+  color: #808080;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s;
+}
+
+.action-btn:hover {
+  color: white;
+}
+
+.action-btn.active-control {
+  color: #e5e7eb;
+}
+
+.close-control:hover {
+  color: #f87171;
+}
+
+.window-divider {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Main Area Styling */
+.pluely-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.central-content {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.sparkle-container {
+  color: #a0a0a0;
+}
+
+.sparkle-icon {
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% { opacity: 0.5; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.1); }
+  100% { opacity: 0.5; transform: scale(1); }
+}
+
+.main-instruction {
+  font-size: 16px;
+  color: #b0b0b0;
+  max-width: 400px;
+  line-height: 1.5;
+}
+
+/* Footer & Input Panel Styling */
+.pluely-footer {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: rgba(0, 0, 0, calc(var(--panel-alpha) * 0.22));
+}
+
+.follow-ups {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.follow-up-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #606060;
+  letter-spacing: 1px;
+}
+
+.chips-container {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #d0d0d0;
+  padding: 6px 14px;
+  border-radius: 16px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+  -webkit-app-region: no-drag;
+}
+
+.chip:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.chip-icon {
+  font-size: 12px;
+  color: #808080;
+}
+
+.edit-btn {
+  background: transparent;
+  border: none;
+  color: #606060;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 8px;
+  -webkit-app-region: no-drag;
+}
+
+.input-panel {
+  background: rgba(255, 255, 255, calc(var(--panel-alpha) * 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  -webkit-app-region: no-drag;
+}
+
+.input-left-actions, .input-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.input-action-btn {
+  background: transparent;
+  border: none;
+  color: #a0a0a0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 8px;
+  transition: all 0.2s;
+}
+
+.input-action-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: white;
+}
+
+.mic-btn {
+  background: rgba(255, 255, 255, 0.05);
+  padding: 6px 12px;
+  gap: 8px;
+  color: #e0e0e0;
+}
+
+.shortcut-tag {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  color: #808080;
+}
+
+.input-field-wrapper {
+  flex: 1;
+}
+
+.main-textarea {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: white;
+  font-size: 15px;
+  resize: none;
+  outline: none;
+  padding: 8px 0;
+}
+
+.main-textarea::placeholder {
+  color: #505050;
+}
+
+.dropdown-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #a0a0a0;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 8px;
+  transition: all 0.2s;
+}
+
+.dropdown-action:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: white;
+}
+
+.model-select {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.send-btn {
+  background: #ffffff;
+  color: #000000;
+  border: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.send-btn:hover {
+  transform: scale(1.05);
+  background: #f0f0f0;
+}
+
+.footer-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  gap: 18px;
+}
+
+.size-selector {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #606060;
+}
+
+.size-btn {
+  background: transparent;
+  border: none;
+  color: #606060;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  -webkit-app-region: no-drag;
+}
+
+.size-btn.selected {
+  color: #e0e0e0;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.transparency-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #707070;
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
+
+.transparency-control input {
+  width: 110px;
+  accent-color: #e5e7eb;
+  cursor: pointer;
+}
+
+.shortcut-hint {
+  font-size: 12px;
+  color: #606060;
+}
