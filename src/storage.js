@@ -46,15 +46,29 @@ function getConfigDir() {
     let configDir;
 
     if (platform === 'win32') {
-        configDir = path.join(os.homedir(), 'AppData', 'Roaming', 'f-aiinterviews-config');
+        configDir = path.join(os.homedir(), 'AppData', 'Roaming', 'cluelessly-config');
     } else if (platform === 'darwin') {
-        configDir = path.join(os.homedir(), 'Library', 'Application Support', 'f-aiinterviews-config');
+        configDir = path.join(os.homedir(), 'Library', 'Application Support', 'cluelessly-config');
     } else {
-        configDir = path.join(os.homedir(), '.config', 'f-aiinterviews-config');
+        configDir = path.join(os.homedir(), '.config', 'cluelessly-config');
+    }
+
+    // Legacy migration check
+    const legacyDir = platform === 'win32'
+        ? path.join(os.homedir(), 'AppData', 'Roaming', 'f-aiinterviews-config')
+        : platform === 'darwin'
+        ? path.join(os.homedir(), 'Library', 'Application Support', 'f-aiinterviews-config')
+        : path.join(os.homedir(), '.config', 'f-aiinterviews-config');
+
+    if (!fs.existsSync(configDir) && fs.existsSync(legacyDir)) {
+        try {
+            fs.cpSync(legacyDir, configDir, { recursive: true });
+        } catch (e) {}
     }
 
     return configDir;
 }
+
 
 // File paths
 function getConfigPath() {

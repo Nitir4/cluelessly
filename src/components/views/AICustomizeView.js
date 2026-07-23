@@ -132,7 +132,7 @@ export class AICustomizeView extends LitElement {
 
     async _loadFromStorage() {
         try {
-            const prefs = await fInternship.storage.getPreferences();
+            const prefs = await cluelessly.storage.getPreferences();
             this._context = prefs.customPrompt || '';
             this.requestUpdate();
         } catch (error) {
@@ -143,7 +143,7 @@ export class AICustomizeView extends LitElement {
     async _saveContext(val) {
         this._context = val;
         this._savedState = false;
-        await fInternship.storage.updatePreference('customPrompt', val);
+        await cluelessly.storage.updatePreference('customPrompt', val);
         this._savedState = true;
         this.requestUpdate();
     }

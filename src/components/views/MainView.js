@@ -534,22 +534,22 @@ export class MainView extends LitElement {
     async _loadFromStorage() {
         try {
             const [prefs, creds] = await Promise.all([
-                fInternship.storage.getPreferences(),
-                fInternship.storage.getCredentials().catch(() => ({})),
+                cluelessly.storage.getPreferences(),
+                cluelessly.storage.getCredentials().catch(() => ({})),
             ]);
 
             const storedMode = prefs.providerMode || 'byok';
             this._mode = storedMode === 'cloud' ? 'byok' : storedMode;
 
             if (storedMode === 'cloud') {
-                await fInternship.storage.updatePreference('providerMode', this._mode);
+                await cluelessly.storage.updatePreference('providerMode', this._mode);
             }
 
             // Load keys
             this._token = creds.cloudToken || '';
-            this._geminiKey = await fInternship.storage.getApiKey().catch(() => '') || '';
-            this._groqKey = await fInternship.storage.getGroqApiKey().catch(() => '') || '';
-            this._openaiKey = await fInternship.storage.getOpenaiApiKey().catch(() => '') || creds.openaiApiKey || creds.openaiKey || '';
+            this._geminiKey = await cluelessly.storage.getApiKey().catch(() => '') || '';
+            this._groqKey = await cluelessly.storage.getGroqApiKey().catch(() => '') || '';
+            this._openaiKey = await cluelessly.storage.getOpenaiApiKey().catch(() => '') || creds.openaiApiKey || creds.openaiKey || '';
 
             // Load local AI settings
             this._ollamaHost = prefs.ollamaHost || 'http://127.0.0.1:11434';
@@ -689,7 +689,7 @@ export class MainView extends LitElement {
         this._mode = mode;
         this._tokenError = false;
         this._keyError = false;
-        await fInternship.storage.updatePreference('providerMode', mode);
+        await cluelessly.storage.updatePreference('providerMode', mode);
         this.requestUpdate();
     }
 
@@ -697,8 +697,8 @@ export class MainView extends LitElement {
         this._token = val;
         this._tokenError = false;
         try {
-            const creds = await fInternship.storage.getCredentials().catch(() => ({}));
-            await fInternship.storage.setCredentials({ ...creds, cloudToken: val });
+            const creds = await cluelessly.storage.getCredentials().catch(() => ({}));
+            await cluelessly.storage.setCredentials({ ...creds, cloudToken: val });
         } catch (e) {}
         this.requestUpdate();
     }
@@ -706,39 +706,39 @@ export class MainView extends LitElement {
     async _saveGeminiKey(val) {
         this._geminiKey = val;
         this._keyError = false;
-        await fInternship.storage.setApiKey(val);
+        await cluelessly.storage.setApiKey(val);
         this.requestUpdate();
     }
 
     async _saveGroqKey(val) {
         this._groqKey = val;
         this._keyError = false;
-        await fInternship.storage.setGroqApiKey(val);
+        await cluelessly.storage.setGroqApiKey(val);
         this.requestUpdate();
     }
 
     async _saveOpenaiKey(val) {
         this._openaiKey = val;
         this._keyError = false;
-        await fInternship.storage.setOpenaiApiKey(val);
+        await cluelessly.storage.setOpenaiApiKey(val);
         this.requestUpdate();
     }
 
     async _saveOllamaHost(val) {
         this._ollamaHost = val;
-        await fInternship.storage.updatePreference('ollamaHost', val);
+        await cluelessly.storage.updatePreference('ollamaHost', val);
         this.requestUpdate();
     }
 
     async _saveOllamaModel(val) {
         this._ollamaModel = val;
-        await fInternship.storage.updatePreference('ollamaModel', val);
+        await cluelessly.storage.updatePreference('ollamaModel', val);
         this.requestUpdate();
     }
 
     async _saveWhisperModel(val) {
         this._whisperModel = val;
-        await fInternship.storage.updatePreference('whisperModel', val);
+        await cluelessly.storage.updatePreference('whisperModel', val);
         this.requestUpdate();
     }
 
@@ -752,7 +752,7 @@ export class MainView extends LitElement {
         if (this.isInitializing) return;
 
         if (this._mode === 'byok') {
-            if (!this._geminiKey.trim() && !this._openaiKey.trim()) {
+            if (!this._geminiKey.trim() && !this._openaiKey.trim() && !this._groqKey.trim()) {
                 this._keyError = true;
                 this.requestUpdate();
                 return;
@@ -823,7 +823,7 @@ export class MainView extends LitElement {
                 <label class="form-label">Gemini API Key</label>
                 <input
                     type="password"
-                    placeholder="Optional if ChatGPT key is provided"
+                    placeholder="Optional if ChatGPT or Groq key is provided"
                     .value=${this._geminiKey}
                     @input=${e => this._saveGeminiKey(e.target.value)}
                     class=${this._keyError ? 'error' : ''}
@@ -837,12 +837,25 @@ export class MainView extends LitElement {
                 <label class="form-label">ChatGPT / OpenAI API Key</label>
                 <input
                     type="password"
-                    placeholder="Optional if Gemini key is provided"
+                    placeholder="Optional if Gemini or Groq key is provided"
                     .value=${this._openaiKey}
                     @input=${e => this._saveOpenaiKey(e.target.value)}
                 />
                 <div class="form-hint">
                     <span class="link" @click=${() => this.onExternalLink('https://platform.openai.com/api-keys')}>Get ChatGPT key</span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Groq API Key</label>
+                <input
+                    type="password"
+                    placeholder="Optional if Gemini or ChatGPT key is provided"
+                    .value=${this._groqKey}
+                    @input=${e => this._saveGroqKey(e.target.value)}
+                />
+                <div class="form-hint">
+                    <span class="link" @click=${() => this.onExternalLink('https://console.groq.com/keys')}>Get Groq key</span>
                 </div>
             </div>
 
@@ -856,6 +869,7 @@ export class MainView extends LitElement {
             </div>
         `;
     }
+
 
     // ── Local AI mode ──
 
@@ -920,16 +934,16 @@ export class MainView extends LitElement {
         return html`
             <div class="form-wrapper">
                 <div style="display:flex;justify-content:center;margin-bottom:16px;">
-                    <img src="assets/logo.png" style="width:76px;height:76px;border-radius:18px;box-shadow:0 6px 24px rgba(0,0,0,0.4);" alt="F AI Interviews Logo" />
+                    <img src="assets/logo.png" style="width:76px;height:76px;border-radius:18px;box-shadow:0 6px 24px rgba(0,0,0,0.4);" alt="Cluelessly Logo" />
                 </div>
                 ${this._mode === 'local' ? html`
                     <div class="title-row">
-                        <div class="page-title">F AI Interviews <span class="mode-suffix">Local AI</span></div>
+                        <div class="page-title">Cluelessly <span class="mode-suffix">Local AI</span></div>
                         <button class="help-btn" @click=${() => { this._showLocalHelp = !this._showLocalHelp; }}>${this._showLocalHelp ? closeIcon : helpIcon}</button>
                     </div>
                 ` : html`
                     <div class="page-title">
-                        F AI Interviews
+                        Cluelessly
                     </div>
                 `}
                 <div class="page-subtitle">

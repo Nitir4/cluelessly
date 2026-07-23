@@ -7,7 +7,7 @@ module.exports = {
             unpack: '**/{onnxruntime-node,onnxruntime-common,@huggingface/transformers,sharp,@img}/**',
         },
         extraResource: ['./src/assets/SystemAudioDump'],
-        name: 'F AI Interviews',
+        name: 'Cluelessly',
         icon: 'src/assets/logo.png',
         // use `security find-identity -v -p codesigning` to find your identity
         // for macos signing
@@ -32,9 +32,9 @@ module.exports = {
         {
             name: '@electron-forge/maker-squirrel',
             config: {
-                name: 'f_aiinterviews',
-                productName: 'F AI Interviews',
-                shortcutName: 'F AI Interviews',
+                name: 'cluelessly',
+                productName: 'Cluelessly',
+                shortcutName: 'Cluelessly',
                 createDesktopShortcut: true,
                 createStartMenuShortcut: true,
             },
@@ -48,8 +48,8 @@ module.exports = {
             platforms: ['linux'],
             config: {
                 options: {
-                    name: 'F AI Interviews',
-                    productName: 'F AI Interviews',
+                    name: 'Cluelessly',
+                    productName: 'Cluelessly',
                     genericName: 'AI Interview Assistant',
                     description: 'AI assistant for interviews and learning',
                     categories: ['Development', 'Education'],

@@ -220,12 +220,12 @@ export class CustomizeView extends LitElement {
     }
 
     getThemes() {
-        return fInternship.theme.getAll();
+        return cluelessly.theme.getAll();
     }
 
     async _loadFromStorage() {
         try {
-            const [prefs, keybinds] = await Promise.all([fInternship.storage.getPreferences(), fInternship.storage.getKeybinds()]);
+            const [prefs, keybinds] = await Promise.all([cluelessly.storage.getPreferences(), cluelessly.storage.getKeybinds()]);
             this.googleSearchEnabled = prefs.googleSearchEnabled ?? true;
             this.backgroundTransparency = prefs.backgroundTransparency ?? 0.8;
             this.fontSize = prefs.fontSize ?? 20;
@@ -290,7 +290,7 @@ export class CustomizeView extends LitElement {
     }
 
     getDefaultKeybinds() {
-        const isMac = fInternship.isMacOS || navigator.platform.includes('Mac');
+        const isMac = cluelessly.isMacOS || navigator.platform.includes('Mac');
         return {
             moveUp: isMac ? 'Alt+Up' : 'Ctrl+Up',
             moveDown: isMac ? 'Alt+Down' : 'Ctrl+Down',
@@ -323,7 +323,7 @@ export class CustomizeView extends LitElement {
     }
 
     async saveKeybinds() {
-        await fInternship.storage.setKeybinds(this.keybinds);
+        await cluelessly.storage.setKeybinds(this.keybinds);
         if (window.require) {
             const { ipcRenderer } = window.require('electron');
             ipcRenderer.send('update-keybinds', this.keybinds);
@@ -352,25 +352,25 @@ export class CustomizeView extends LitElement {
 
     async handleCustomPromptInput(e) {
         this.customPrompt = e.target.value;
-        await fInternship.storage.updatePreference('customPrompt', this.customPrompt);
+        await cluelessly.storage.updatePreference('customPrompt', this.customPrompt);
     }
 
     async handleAudioModeSelect(e) {
         this.audioMode = e.target.value;
-        await fInternship.storage.updatePreference('audioMode', this.audioMode);
+        await cluelessly.storage.updatePreference('audioMode', this.audioMode);
         this.requestUpdate();
     }
 
     async handleThemeChange(e) {
         this.theme = e.target.value;
-        await fInternship.theme.save(this.theme);
+        await cluelessly.theme.save(this.theme);
         this.updateBackgroundAppearance();
         this.requestUpdate();
     }
 
     async handleGoogleSearchChange(e) {
         this.googleSearchEnabled = e.target.checked;
-        await fInternship.storage.updatePreference('googleSearchEnabled', this.googleSearchEnabled);
+        await cluelessly.storage.updatePreference('googleSearchEnabled', this.googleSearchEnabled);
         if (window.require) {
             try {
                 const { ipcRenderer } = window.require('electron');
@@ -384,19 +384,19 @@ export class CustomizeView extends LitElement {
 
     async handleBackgroundTransparencyChange(e) {
         this.backgroundTransparency = parseFloat(e.target.value);
-        await fInternship.storage.updatePreference('backgroundTransparency', this.backgroundTransparency);
+        await cluelessly.storage.updatePreference('backgroundTransparency', this.backgroundTransparency);
         this.updateBackgroundAppearance();
         this.requestUpdate();
     }
 
     updateBackgroundAppearance() {
-        const colors = fInternship.theme.get(this.theme);
-        fInternship.theme.applyBackgrounds(colors.background, this.backgroundTransparency);
+        const colors = cluelessly.theme.get(this.theme);
+        cluelessly.theme.applyBackgrounds(colors.background, this.backgroundTransparency);
     }
 
     async handleFontSizeChange(e) {
         this.fontSize = parseInt(e.target.value, 10);
-        await fInternship.storage.updatePreference('fontSize', this.fontSize);
+        await cluelessly.storage.updatePreference('fontSize', this.fontSize);
         this.updateFontSize();
         this.requestUpdate();
     }
@@ -463,7 +463,7 @@ export class CustomizeView extends LitElement {
 
     async resetKeybinds() {
         this.keybinds = this.getDefaultKeybinds();
-        await fInternship.storage.setKeybinds(null);
+        await cluelessly.storage.setKeybinds(null);
         if (window.require) {
             const { ipcRenderer } = window.require('electron');
             ipcRenderer.send('update-keybinds', this.keybinds);
@@ -492,12 +492,12 @@ export class CustomizeView extends LitElement {
                 theme: 'dark',
             };
             for (const [key, value] of Object.entries(defaults)) {
-                await fInternship.storage.updatePreference(key, value);
+                await cluelessly.storage.updatePreference(key, value);
             }
 
             // Restore keybinds
             this.keybinds = this.getDefaultKeybinds();
-            await fInternship.storage.setKeybinds(null);
+            await cluelessly.storage.setKeybinds(null);
             if (window.require) {
                 const { ipcRenderer } = window.require('electron');
                 ipcRenderer.send('update-keybinds', this.keybinds);
@@ -522,7 +522,7 @@ export class CustomizeView extends LitElement {
             // Apply visual changes
             this.updateBackgroundAppearance();
             this.updateFontSize();
-            await fInternship.theme.save(defaults.theme);
+            await cluelessly.theme.save(defaults.theme);
 
             this.clearStatusMessage = 'All settings restored to defaults';
             this.clearStatusType = 'success';
@@ -543,7 +543,7 @@ export class CustomizeView extends LitElement {
         this.clearStatusType = '';
         this.requestUpdate();
         try {
-            await fInternship.storage.clearAll();
+            await cluelessly.storage.clearAll();
             this.clearStatusMessage = 'Successfully cleared all local data';
             this.clearStatusType = 'success';
             this.requestUpdate();
@@ -611,7 +611,7 @@ export class CustomizeView extends LitElement {
                             .value=${this.osType || 'Linux (XWayland)'}
                             @input=${async e => {
                                 this.osType = e.target.value;
-                                await fInternship.storage.updatePreference('osType', this.osType);
+                                await cluelessly.storage.updatePreference('osType', this.osType);
                             }}
                         />
                         <datalist id="os-options">
@@ -636,7 +636,7 @@ export class CustomizeView extends LitElement {
                             .value=${this.archType || 'x86_64'}
                             @input=${async e => {
                                 this.archType = e.target.value;
-                                await fInternship.storage.updatePreference('archType', this.archType);
+                                await cluelessly.storage.updatePreference('archType', this.archType);
                             }}
                         />
                         <datalist id="arch-options">

@@ -1,8 +1,8 @@
 {
-    "name": "f_aiinterviews",
-    "productName": "f_aiinterviews",
+    "name": "cluelessly",
+    "productName": "cluelessly",
     "version": "0.7.0",
-    "description": "f_aiinterviews desktop overlay",
+    "description": "cluelessly desktop overlay",
     "main": "src/index.js",
     "scripts": {
         "start": "ELECTRON_OZONE_PLATFORM_HINT=x11 electron-forge start",
@@ -13,12 +13,12 @@
         "lint": "echo \"No linting configured\""
     },
     "keywords": [
-        "f_internship",
-        "f_internship desktop overlay"
+        "cluelessly",
+        "cluelessly desktop overlay"
     ],
     "author": {
-        "name": "f_internship",
-        "email": "dev@finternship.local"
+        "name": "cluelessly",
+        "email": "dev@cluelessly.local"
     },
     "license": "GPL-3.0",
     "dependencies": {

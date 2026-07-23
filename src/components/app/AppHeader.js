@@ -230,15 +230,15 @@ export class AppHeader extends LitElement {
 
     getViewTitle() {
         const titles = {
-            onboarding: 'Welcome to F AI Interviews',
-            main: 'F AI Interviews',
+            onboarding: 'Welcome to Cluelessly',
+            main: 'Cluelessly',
             customize: 'Customize',
             help: 'Help & Shortcuts',
             history: 'Conversation History',
             advanced: 'Advanced Tools',
-            assistant: 'F AI Interviews',
+            assistant: 'Cluelessly',
         };
-        return titles[this.currentView] || 'F AI Interviews';
+        return titles[this.currentView] || 'Cluelessly';
     }
 
     getElapsedTime() {
@@ -303,8 +303,8 @@ export class AppHeader extends LitElement {
                     ${this.currentView === 'assistant'
                         ? html`
                               <button @click=${this.onHideToggleClick} class="button">
-                                  Hide&nbsp;&nbsp;<span class="key" style="pointer-events: none;">${fInternship.isMacOS ? 'Cmd' : 'Ctrl'}</span
-                                  >&nbsp;&nbsp;<span class="key">&bsol;</span>
+                                  Hide&nbsp;&nbsp;<span class="key" style="pointer-events: none;">${cluelessly.isMacOS ? 'Cmd' : 'Ctrl'}</span>
+                                  &nbsp;&nbsp;<span class="key">&bsol;</span>
                               </button>
                               <button @click=${this.onCloseClick} class="icon-button window-close">
                                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">

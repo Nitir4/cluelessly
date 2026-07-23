@@ -200,9 +200,10 @@ async function getStoredSetting(key, defaultValue) {
     return defaultValue;
 }
 
-// helper to check if groq has been configured (disabled)
+// helper to check if groq has been configured
 function hasGroqKey() {
-    return false;
+    const key = getGroqApiKey();
+    return key && key.trim() !== '';
 }
 
 // helper to check if openai has been configured
@@ -420,6 +421,91 @@ function stripThinkingTags(text) {
     return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 }
 
+async function sendImageToGroq(base64Data, prompt) {
+    const groqApiKey = getGroqApiKey();
+    if (!groqApiKey) {
+        return { success: false, error: 'No Groq API key configured' };
+    }
+
+    try {
+        console.log('Sending image to Groq (llama-3.2-11b-vision-preview)...');
+        const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${groqApiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: 'llama-3.2-11b-vision-preview',
+                messages: [
+                    { role: 'system', content: currentSystemPrompt || 'You are a helpful assistant.' },
+                    {
+                        role: 'user',
+                        content: [
+                            { type: 'text', text: prompt || 'Analyze this image' },
+                            {
+                                type: 'image_url',
+                                image_url: {
+                                    url: `data:image/jpeg;base64,${base64Data}`
+                                }
+                            }
+                        ]
+                    }
+                ],
+                stream: true,
+                max_tokens: 1500
+            })
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error('Groq vision error:', response.status, errorText);
+            return { success: false, error: `Groq error: ${response.status}` };
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let fullText = '';
+        let isFirst = true;
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value, { stream: true });
+            const lines = chunk.split('\n').filter(line => line.trim() !== '');
+
+            for (const line of lines) {
+                if (line.startsWith('data: ')) {
+                    const data = line.slice(6);
+                    if (data === '[DONE]') continue;
+
+                    try {
+                        const json = JSON.parse(data);
+                        const token = json.choices?.[0]?.delta?.content || '';
+                        if (token) {
+                            fullText += token;
+                            const displayText = stripThinkingTags(fullText);
+                            sendToRenderer(isFirst ? 'new-response' : 'update-response', displayText);
+                            isFirst = false;
+                        }
+                    } catch (parseError) {
+                        // Skip invalid JSON chunks
+                    }
+                }
+            }
+        }
+
+        const cleanedResponse = stripThinkingTags(fullText);
+        console.log('Groq vision response completed');
+        saveScreenAnalysis(prompt, cleanedResponse, 'llama-3.2-11b-vision-preview');
+        return { success: true, text: cleanedResponse, model: 'llama-3.2-11b-vision-preview' };
+    } catch (error) {
+        console.error('Error sending image to Groq:', error);
+        return { success: false, error: error.message };
+    }
+}
+
 async function sendToGroq(transcription) {
     const groqApiKey = getGroqApiKey();
     if (!groqApiKey) {
@@ -432,11 +518,9 @@ async function sendToGroq(transcription) {
         return;
     }
 
-    const modelToUse = getModelForToday();
+    let modelToUse = getModelForToday();
     if (!modelToUse) {
-        console.log('All Groq daily limits exhausted');
-        sendToRenderer('update-status', 'Groq limits reached for today');
-        return;
+        modelToUse = 'llama-3.3-70b-versatile';
     }
 
     console.log(`Sending to Groq (${modelToUse}):`, transcription.substring(0, 100) + '...');
@@ -1189,6 +1273,8 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
 
             if (hasOpenaiKey()) {
                 return await sendImageToOpenAI(data, prompt);
+            } else if (hasGroqKey()) {
+                return await sendImageToGroq(data, prompt);
             }
 
             // Use HTTP API instead of realtime session

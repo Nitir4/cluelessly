@@ -156,9 +156,9 @@ async function initializeGemini(profile = 'interview', language = 'en-US') {
     if (apiKey || openaiKey || groqKey) {
         const success = await ipcRenderer.invoke('initialize-gemini', apiKey, prefs.customPrompt || '', profile, language);
         if (success) {
-            fInternship.setStatus('Live');
+            cluelessly.setStatus('Live');
         } else {
-            fInternship.setStatus('error');
+            cluelessly.setStatus('error');
         }
     }
 }
@@ -172,10 +172,10 @@ async function initializeLocal(profile = 'interview') {
 
     const success = await ipcRenderer.invoke('initialize-local', ollamaHost, ollamaModel, whisperModel, profile, customPrompt);
     if (success) {
-        fInternship.setStatus('Local AI Live');
+        cluelessly.setStatus('Local AI Live');
         return true;
     } else {
-        fInternship.setStatus('error');
+        cluelessly.setStatus('error');
         return false;
     }
 }
@@ -184,17 +184,17 @@ async function initializeCloud(profile = 'interview') {
     const creds = await storage.getCredentials();
     const token = creds.cloudToken;
     if (!token || !token.trim()) {
-        fInternship.setStatus('error');
+        cluelessly.setStatus('error');
         return false;
     }
 
     const prefs = await storage.getPreferences();
     const success = await ipcRenderer.invoke('initialize-cloud', token, profile, prefs.customPrompt || '');
     if (success) {
-        fInternship.setStatus('Live');
+        cluelessly.setStatus('Live');
         return true;
     } else {
-        fInternship.setStatus('error');
+        cluelessly.setStatus('error');
         return false;
     }
 }
@@ -202,7 +202,7 @@ async function initializeCloud(profile = 'interview') {
 // Listen for status updates
 ipcRenderer.on('update-status', (event, status) => {
     console.log('Status update:', status);
-    fInternship.setStatus(status);
+    cluelessly.setStatus(status);
 });
 
 async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'medium') {
@@ -371,7 +371,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
         console.log('Manual mode enabled - screenshots will be captured on demand only');
     } catch (err) {
         console.error('Error starting capture:', err);
-        fInternship.setStatus('error');
+        cluelessly.setStatus('error');
     }
 }
 
@@ -658,7 +658,7 @@ async function captureManualScreenshot(imageQuality = null) {
                     // Response already displayed via streaming events (new-response/update-response)
                 } else {
                     console.error('Failed to get image response:', result.error);
-                    fInternship.addNewResponse(`Error: ${result.error}`);
+                    cluelessly.addNewResponse(`Error: ${result.error}`);
                 }
             };
             reader.readAsDataURL(blob);
@@ -781,11 +781,11 @@ ipcRenderer.on('clear-sensitive-data', async () => {
 
 // Handle shortcuts based on current view
 function handleShortcut(shortcutKey) {
-    const currentView = fInternship.getCurrentView();
+    const currentView = cluelessly.getCurrentView();
 
     if (shortcutKey === 'ctrl+enter' || shortcutKey === 'cmd+enter') {
         if (currentView === 'main') {
-            fInternship.element().handleStart();
+            cluelessly.element().handleStart();
         } else {
             captureManualScreenshot();
         }
@@ -793,7 +793,7 @@ function handleShortcut(shortcutKey) {
 }
 
 // Create reference to the main app element
-const fInternshipApp = document.querySelector('f-internship-app');
+const cluelesslyApp = document.querySelector('cluelessly-app');
 
 // ============ THEME SYSTEM ============
 const theme = {
@@ -1017,23 +1017,23 @@ const theme = {
     }
 };
 
-// Consolidated fInternship object - all functions in one place
-const fInternship = {
+// Consolidated cluelessly object - all functions in one place
+const cluelessly = {
     // App version
     getVersion: async () => ipcRenderer.invoke('get-app-version'),
 
     // Element access
-    element: () => fInternshipApp,
-    e: () => fInternshipApp,
+    element: () => cluelesslyApp || document.querySelector('cluelessly-app'),
+    e: () => cluelesslyApp || document.querySelector('cluelessly-app'),
 
     // App state functions - access properties directly from the app element
-    getCurrentView: () => fInternshipApp.currentView,
-    getLayoutMode: () => fInternshipApp.layoutMode,
+    getCurrentView: () => (cluelesslyApp || document.querySelector('cluelessly-app'))?.currentView,
+    getLayoutMode: () => (cluelesslyApp || document.querySelector('cluelessly-app'))?.layoutMode,
 
     // Status and response functions
-    setStatus: text => fInternshipApp.setStatus(text),
-    addNewResponse: response => fInternshipApp.addNewResponse(response),
-    updateCurrentResponse: response => fInternshipApp.updateCurrentResponse(response),
+    setStatus: text => (cluelesslyApp || document.querySelector('cluelessly-app'))?.setStatus(text),
+    addNewResponse: response => (cluelesslyApp || document.querySelector('cluelessly-app'))?.addNewResponse(response),
+    updateCurrentResponse: response => (cluelesslyApp || document.querySelector('cluelessly-app'))?.updateCurrentResponse(response),
 
     // Core functionality
     initializeGemini,
@@ -1059,8 +1059,9 @@ const fInternship = {
 };
 
 // Make it globally available
-window.fInternship = fInternship;
-window.fAIInterviews = fInternship;
+window.cluelessly = cluelessly;
+window.fInternship = cluelessly;
+window.fAIInterviews = cluelessly;
 
 // Load theme after DOM is ready
 if (document.readyState === 'loading') {

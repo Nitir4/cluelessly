@@ -1,9 +1,10 @@
 [Desktop Entry]
-Name=f_internship
-Comment=AI-powered internship interview assistant
+Name=Cluelessly
+Comment=AI-powered desktop assistant
 Exec=/home/nitir505/Ritin/aiinterviewsucks/scripts/launch.sh
 Icon=utilities-terminal
 Terminal=false
 Type=Application
 Categories=Utility;
-StartupWMClass=f_internship
+StartupWMClass=cluelessly
+

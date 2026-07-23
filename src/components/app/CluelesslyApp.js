@@ -8,7 +8,7 @@ import { AssistantView } from '../views/AssistantView.js';
 import { OnboardingView } from '../views/OnboardingView.js';
 
 
-export class FInternshipApp extends LitElement {
+export class CluelesslyApp extends LitElement {
     static styles = css`
         * {
             box-sizing: border-box;
@@ -396,7 +396,7 @@ export class FInternshipApp extends LitElement {
 
     async _checkForUpdates() {
         try {
-            this._localVersion = await fInternship.getVersion();
+            this._localVersion = await cluelessly.getVersion();
             this.requestUpdate();
 
             const res = await fetch('https://raw.githubusercontent.com/Nitir4/f_internship/refs/heads/main/package.json');
@@ -420,8 +420,8 @@ export class FInternshipApp extends LitElement {
     async _loadFromStorage() {
         try {
             const [config, prefs] = await Promise.all([
-                fInternship.storage.getConfig(),
-                fInternship.storage.getPreferences()
+                cluelessly.storage.getConfig(),
+                cluelessly.storage.getPreferences()
             ]);
 
             this.currentView = 'main';
@@ -532,7 +532,7 @@ export class FInternshipApp extends LitElement {
 
     async handleClose() {
         if (this.currentView === 'assistant') {
-            fInternship.stopCapture();
+            cluelessly.stopCapture();
             if (window.require) {
                 const { ipcRenderer } = window.require('electron');
                 await ipcRenderer.invoke('close-session');
@@ -565,11 +565,11 @@ export class FInternshipApp extends LitElement {
     // ── Session start ──
 
     async handleStart() {
-        const prefs = await fInternship.storage.getPreferences();
+        const prefs = await cluelessly.storage.getPreferences();
         const providerMode = prefs.providerMode === 'cloud' ? 'byok' : (prefs.providerMode || 'byok');
 
         if (providerMode === 'cloud') {
-            const creds = await fInternship.storage.getCredentials();
+            const creds = await cluelessly.storage.getCredentials();
             if (!creds.cloudToken || creds.cloudToken.trim() === '') {
                 const mainView = this.shadowRoot.querySelector('main-view');
                 if (mainView && mainView.triggerApiKeyError) {
@@ -578,7 +578,7 @@ export class FInternshipApp extends LitElement {
                 return;
             }
 
-            const success = await fInternship.initializeCloud(this.selectedProfile);
+            const success = await cluelessly.initializeCloud(this.selectedProfile);
             if (!success) {
                 const mainView = this.shadowRoot.querySelector('main-view');
                 if (mainView && mainView.triggerApiKeyError) {
@@ -587,7 +587,7 @@ export class FInternshipApp extends LitElement {
                 return;
             }
         } else if (providerMode === 'local') {
-            const success = await fInternship.initializeLocal(this.selectedProfile);
+            const success = await cluelessly.initializeLocal(this.selectedProfile);
             if (!success) {
                 const mainView = this.shadowRoot.querySelector('main-view');
                 if (mainView && mainView.triggerApiKeyError) {
@@ -596,8 +596,8 @@ export class FInternshipApp extends LitElement {
                 return;
             }
         } else {
-            const apiKey = await fInternship.storage.getApiKey();
-            const openaiKey = await fInternship.storage.getOpenaiApiKey();
+            const apiKey = await cluelessly.storage.getApiKey();
+            const openaiKey = await cluelessly.storage.getOpenaiApiKey();
             if ((!apiKey || apiKey === '') && (!openaiKey || openaiKey === '')) {
                 const mainView = this.shadowRoot.querySelector('main-view');
                 if (mainView && mainView.triggerApiKeyError) {
@@ -606,10 +606,10 @@ export class FInternshipApp extends LitElement {
                 return;
             }
 
-            await fInternship.initializeGemini(this.selectedProfile, this.selectedLanguage);
+            await cluelessly.initializeGemini(this.selectedProfile, this.selectedLanguage);
         }
 
-        fInternship.startCapture(this.selectedScreenshotInterval, this.selectedImageQuality);
+        cluelessly.startCapture(this.selectedScreenshotInterval, this.selectedImageQuality);
         this.responses = [];
         this.currentResponseIndex = -1;
         this.startTime = Date.now();
@@ -629,27 +629,27 @@ export class FInternshipApp extends LitElement {
 
     async handleProfileChange(profile) {
         this.selectedProfile = profile;
-        await fInternship.storage.updatePreference('selectedProfile', profile);
+        await cluelessly.storage.updatePreference('selectedProfile', profile);
     }
 
     async handleLanguageChange(language) {
         this.selectedLanguage = language;
-        await fInternship.storage.updatePreference('selectedLanguage', language);
+        await cluelessly.storage.updatePreference('selectedLanguage', language);
     }
 
     async handleScreenshotIntervalChange(interval) {
         this.selectedScreenshotInterval = interval;
-        await fInternship.storage.updatePreference('selectedScreenshotInterval', interval);
+        await cluelessly.storage.updatePreference('selectedScreenshotInterval', interval);
     }
 
     async handleImageQualityChange(quality) {
         this.selectedImageQuality = quality;
-        await fInternship.storage.updatePreference('selectedImageQuality', quality);
+        await cluelessly.storage.updatePreference('selectedImageQuality', quality);
     }
 
     async handleLayoutModeChange(layoutMode) {
         this.layoutMode = layoutMode;
-        await fInternship.storage.updateConfig('layout', layoutMode);
+        await cluelessly.storage.updateConfig('layout', layoutMode);
         this.requestUpdate();
     }
 
@@ -661,7 +661,7 @@ export class FInternshipApp extends LitElement {
     }
 
     async handleSendText(message) {
-        const result = await window.fInternship.sendTextMessage(message);
+        const result = await (window.cluelessly || window.fInternship).sendTextMessage(message);
         if (!result.success) {
             this.setStatus('Error sending message: ' + result.error);
         } else {
@@ -783,7 +783,7 @@ export class FInternshipApp extends LitElement {
         return html`
             <div class="sidebar ${this._isLiveMode() ? 'hidden' : ''}">
                 <div class="sidebar-brand">
-                    <h1>F AI Interviews</h1>
+                    <h1>Cluelessly</h1>
                 </div>
                 <nav class="sidebar-nav">
                     ${items.map(item => html`
@@ -879,4 +879,4 @@ export class FInternshipApp extends LitElement {
     }
 }
 
-customElements.define('f-internship-app', FInternshipApp);
+customElements.define('cluelessly-app', CluelesslyApp);

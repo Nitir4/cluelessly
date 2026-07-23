@@ -1,5 +1,5 @@
 // Main app components
-export { FInternshipApp } from './app/FInternshipApp.js';
+export { CluelesslyApp } from './app/CluelesslyApp.js';
 export { AppHeader } from './app/AppHeader.js';
 
 // View components

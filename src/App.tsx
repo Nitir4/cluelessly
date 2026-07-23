@@ -170,7 +170,7 @@ const App: React.FC = () => {
 
       {/* ── Sidebar ── */}
       <aside className="sidebar">
-        <div className="sidebar-logo">f_internship</div>
+        <div className="sidebar-logo">Cluelessly</div>
 
         <nav className="sidebar-nav">
           {navItems.map((item) => (
@@ -270,7 +270,7 @@ const App: React.FC = () => {
 ───────────────────────────────────────────────────────── */
 const HomeView: React.FC = () => (
   <div className="view-home">
-    <h1 className="view-title">f_internship</h1>
+    <h1 className="view-title">Cluelessly</h1>
     <p className="view-subtitle">Your AI-powered internship interview assistant</p>
 
     <div className="home-card">

@@ -302,9 +302,9 @@ export class OnboardingView extends LitElement {
 
     async completeOnboarding() {
         if (this.contextText.trim()) {
-            await fInternship.storage.updatePreference('customPrompt', this.contextText.trim());
+            await cluelessly.storage.updatePreference('customPrompt', this.contextText.trim());
         }
-        await fInternship.storage.updateConfig('onboarded', true);
+        await cluelessly.storage.updateConfig('onboarded', true);
         this.onComplete();
     }
 
@@ -312,7 +312,7 @@ export class OnboardingView extends LitElement {
         if (this.currentSlide === 0) {
             return html`
                 <div class="slide">
-                    <div class="slide-title">F AI Interviews</div>
+                    <div class="slide-title">Cluelessly</div>
                     <div class="slide-text">Real-time AI that listens, watches, and helps during interviews, meetings, and exams.</div>
                     <div class="actions">
                         <button class="btn-primary" @click=${() => { this.currentSlide = 1; }}>Continue</button>

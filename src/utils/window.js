@@ -232,7 +232,7 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
                 const isMac = process.platform === 'darwin';
                 const shortcutKey = isMac ? 'cmd+enter' : 'ctrl+enter';
                 mainWindow.webContents.executeJavaScript(`
-                    (window.fAIInterviews || window.fInternship).handleShortcut('${shortcutKey}');
+                    (window.cluelessly || window.fAIInterviews || window.fInternship).handleShortcut('${shortcutKey}');
                 `);
             } catch (error) {
                 console.error('Error handling next step shortcut:', error);
