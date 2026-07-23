@@ -8,5 +8,17 @@ contextBridge.exposeInMainWorld('desktopApp', {
     close: () => ipcRenderer.invoke('window:close'),
     getState: () => ipcRenderer.invoke('window:get-state'),
     setAlwaysOnTop: (enabled) => ipcRenderer.invoke('window:set-always-on-top', enabled),
+    setClickThrough: (enabled) => ipcRenderer.invoke('window:set-click-through', enabled),
+    setOpacity: (value) => ipcRenderer.invoke('window:set-opacity', value),
+    getCmdPort: () => ipcRenderer.invoke('window:get-cmd-port'),
+  },
+  on: (channel, callback) => {
+    const allowed = ['click-through-changed', 'nav-response', 'scroll-response'];
+    if (allowed.includes(channel)) {
+      ipcRenderer.on(channel, (_event, ...args) => callback(...args));
+    }
+  },
+  off: (channel, callback) => {
+    ipcRenderer.removeListener(channel, callback);
   },
 });

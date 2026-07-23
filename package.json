@@ -7,6 +7,9 @@
   "scripts": {
     "dev": "vite",
     "app": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && electron .\"",
+    "app:hyprland": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && ELECTRON_OZONE_PLATFORM_HINT=auto electron .\"",
+    "app:kde": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && ELECTRON_OZONE_PLATFORM_HINT=auto XDG_CURRENT_DESKTOP=KDE electron .\"",
+    "app:x11": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && ELECTRON_OZONE_PLATFORM_HINT=x11 electron .\"",
     "build": "tsc && vite build",
     "app:prod": "npm run build && cross-env NODE_ENV=production electron .",
     "dist": "npm run build && electron-builder --dir",
@@ -15,7 +18,7 @@
     "preview": "vite preview"
   },
   "build": {
-    "appId": "com.pluely.desktop",
+    "appId": "com.f-internship.desktop",
     "productName": "Pluely",
     "files": [
       "dist/**/*",
