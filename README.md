@@ -1,4 +1,6 @@
-# f_internship
+# f_aiinterviews
+
+# I do not support any form of cheating. This was simply built to see if i can build it or not. I am a firm believer in "git gud" for stuff in my life.
 
 > A glassmorphic, always-on-top desktop overlay for AI-assisted internship interviews.  
 > Built with **Electron + React + TypeScript + Vite**.  
