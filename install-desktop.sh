@@ -28,6 +28,12 @@ StartupWMClass=cluelessly
 EOF
 
 chmod +x "$DESKTOP_FILE"
+if [ -d "$HOME/Desktop" ]; then
+    cp "$DESKTOP_FILE" "$HOME/Desktop/cluelessly.desktop"
+    chmod +x "$HOME/Desktop/cluelessly.desktop"
+    (gio trust "$HOME/Desktop/cluelessly.desktop" 2>/dev/null || true)
+fi
+
 if [ -f "$EXEC_PATH" ]; then
     chmod +x "$EXEC_PATH"
 fi
@@ -36,7 +42,7 @@ if command -v update-desktop-database &> /dev/null; then
     update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 fi
 
-echo "✅ Cluelessly desktop application shortcut successfully installed to $DESKTOP_FILE"
+echo "✅ Cluelessly desktop application shortcut successfully installed to $DESKTOP_FILE and ~/Desktop"
 echo "🗑️ Removed legacy launcher entries."
-echo "🚀 You can now launch 'Cluelessly' directly from your application launcher/menu!"
+echo "🚀 You can now launch 'Cluelessly' directly from your desktop or application menu!"
 
