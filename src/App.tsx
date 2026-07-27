@@ -161,6 +161,11 @@ const App: React.FC = () => {
       {/* Top drag bar for mouse dragging */}
       <div className="top-drag-bar" />
 
+      {/* Resize handles */}
+      <div className="resize-handle-right" />
+      <div className="resize-handle-bottom" />
+      <div className="resize-handle-bottom-right" />
+
       {/* Traffic light dots (macOS style but on Linux for aesthetics) */}
       <div className="traffic-lights">
         <button className="tl tl-close" onClick={() => desktopWindow?.close()} title="Close App" />

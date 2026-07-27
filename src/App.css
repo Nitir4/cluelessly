@@ -49,6 +49,38 @@ html, body, #root {
   z-index: 10;
 }
 
+/* Edge & corner resize handles for frameless window */
+.resize-handle-bottom-right {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  z-index: 999;
+  -webkit-app-region: no-drag !important;
+}
+.resize-handle-right {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  z-index: 998;
+  -webkit-app-region: no-drag !important;
+}
+.resize-handle-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  cursor: ns-resize;
+  z-index: 998;
+  -webkit-app-region: no-drag !important;
+}
+
 /* Ensure all interactive controls have no-drag */
 button, input, textarea, select, a, .traffic-lights, .tl, .sidebar-nav, .sidebar-nav-item, .sidebar-footer-controls, .sidebar-icon-btn, .sidebar-dpad, .dpad-btn, .home-card, .btn-primary, .btn-secondary, .card, .content-area {
   -webkit-app-region: no-drag !important;
