@@ -7,6 +7,7 @@
     "scripts": {
         "start": "ELECTRON_OZONE_PLATFORM_HINT=x11 electron-forge start",
         "app": "ELECTRON_OZONE_PLATFORM_HINT=x11 electron .",
+        "build": "electron-forge make",
         "package": "electron-forge package",
         "make": "electron-forge make",
         "publish": "electron-forge publish",
