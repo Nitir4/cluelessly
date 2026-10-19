@@ -3,7 +3,7 @@ const { BrowserWindow, ipcMain } = require('electron');
 const { spawn } = require('child_process');
 const { saveDebugAudio } = require('../audioUtils');
 const { getSystemPrompt } = require('./prompts');
-const { getAvailableModel, incrementLimitCount, getApiKey, getGroqApiKey, getOpenaiApiKey, incrementCharUsage, getModelForToday } = require('../storage');
+const { getAvailableModel, getFastAnswerModel, incrementLimitCount, getApiKey, getGroqApiKey, getOpenaiApiKey, incrementCharUsage, getModelForToday, getPreferences } = require('../storage');
 const { connectCloud, sendCloudAudio, sendCloudText, sendCloudImage, closeCloud, isCloudActive, setOnTurnComplete } = require('./cloud');
 
 // Lazy-loaded to avoid circular dependency (localai.js imports from gemini.js)
@@ -52,6 +52,16 @@ let isUserClosing = false;
 let sessionParams = null;
 let reconnectAttempts = 0;
 const MAX_RECONNECT_ATTEMPTS = 3;
+
+// The Live API model for the realtime audio session. This was 'gemini-2.0-flash-exp',
+// which Google has since retired - the socket opened and then closed immediately with
+// "models/gemini-2.0-flash-exp is not found for API version v1alpha, or is not
+// supported for bidiGenerateContent", so every session burned its 3 reconnects and
+// gave up. Of the models currently advertising bidiGenerateContent, this is the one
+// that works with the config below unchanged (AUDIO modality, diarization) *and*
+// still emits generationComplete, which is what drives the answer. Override with
+// CLUELESSLY_LIVE_MODEL to try another without a rebuild.
+const LIVE_MODEL = process.env.CLUELESSLY_LIVE_MODEL || 'gemini-3.1-flash-live-preview';
 const RECONNECT_DELAY = 2000;
 
 function sendToRenderer(channel, data) {
@@ -153,11 +163,27 @@ function getCurrentSessionData() {
 async function getEnabledTools() {
     const tools = [];
 
-    // Check if Google Search is enabled (default: true)
-    const googleSearchEnabled = await getStoredSetting('googleSearchEnabled', 'true');
+    // Read the preference the settings toggle actually writes. This used to call
+    // getStoredSetting('googleSearchEnabled', 'true'), which reads renderer
+    // localStorage - a store nothing ever writes to, since CustomizeView saves via
+    // updatePreference() into preferences.json. So the read always missed and fell
+    // back to its 'true' default, the toggle did nothing, and the Live session was
+    // always opened with the googleSearch tool attached.
+    //
+    // That isn't cosmetic: attaching googleSearch to a Live session gets the socket
+    // closed immediately with "You exceeded your current quota" (grounding carries its
+    // own, far smaller limit). Verified by connecting with an otherwise identical
+    // config off/on/off - it stays open, dies, then stays open again. So a stale
+    // default here took the whole audio session down.
+    let googleSearchEnabled = false;
+    try {
+        googleSearchEnabled = getPreferences().googleSearchEnabled === true;
+    } catch (error) {
+        console.error('Could not read googleSearchEnabled preference:', error.message);
+    }
     console.log('Google Search enabled:', googleSearchEnabled);
 
-    if (googleSearchEnabled === 'true') {
+    if (googleSearchEnabled) {
         tools.push({ googleSearch: {} });
         console.log('Added Google Search tool');
     } else {
@@ -213,6 +239,56 @@ function hasOpenaiKey() {
 }
 
 let openaiConversationHistory = [];
+
+// --- Answer serialization ---------------------------------------------------
+// Every BYOK answer path below streams tokens straight into the single response
+// pane with new-response/update-response. Two of them in flight at once do not
+// merge, they clobber: the later new-response wipes the first answer off the
+// pane, and from there the two alternate update-response with their own
+// independent buffers, so the user watches one answer flicker into the other
+// and ends up with whichever finished last. The shared conversation history
+// arrays (openaiConversationHistory, groqConversationHistory) get interleaved
+// the same way.
+//
+// This is the 'independent' arbitration mode from local mode: both channels
+// still answer on their own, they just take the pane one at a time. Fusing a
+// screenshot with recent speech isn't possible here - the audio turn is owned
+// by Gemini Live and lands via generationComplete, outside our control.
+let responseQueue = Promise.resolve();
+let responseQueueDepth = 0;
+// Speech keeps arriving while a slow image turn holds the pane. Past a few
+// backlogged turns the answers are stale anyway, so drop rather than pile up.
+const MAX_RESPONSE_QUEUE_DEPTH = 3;
+
+function enqueueResponse(label, fn, { droppable = false } = {}) {
+    if (droppable && responseQueueDepth >= MAX_RESPONSE_QUEUE_DEPTH) {
+        console.warn(`[Arbitration] ${responseQueueDepth} turns queued - dropping ${label}`);
+        return Promise.resolve({ success: false, error: 'Response queue busy' });
+    }
+
+    responseQueueDepth++;
+    if (responseQueueDepth > 1) {
+        console.log(`[Arbitration] ${label} queued behind ${responseQueueDepth - 1} turn(s)`);
+    }
+
+    const run = responseQueue
+        .then(() => fn())
+        .finally(() => {
+            responseQueueDepth--;
+        });
+
+    // Keep the chain alive even when a turn rejects, so one failure can't wedge
+    // the queue for the rest of the session.
+    responseQueue = run.catch(() => {});
+    return run;
+}
+
+// Fire-and-forget entry point for the paths that don't await their answer.
+function enqueueResponseDetached(label, fn, options) {
+    enqueueResponse(label, fn, options).catch(error => {
+        console.error(`[Arbitration] ${label} failed:`, error);
+    });
+}
 
 async function sendToOpenAI(transcription) {
     const openaiApiKey = getOpenaiApiKey();
@@ -659,9 +735,18 @@ async function sendToGemma(transcription) {
             ...messages
         ];
 
+        // Was hardcoded to 'gemini-flash-latest', which is currently served at ~46s to
+        // first token - a spoken question got its answer roughly a minute later, which
+        // is no answer at all in an interview. Same fix as the screenshot path.
+        const model = getFastAnswerModel();
+        const config = {};
+        if (MODELS_SUPPORTING_THINKING_BUDGET.has(model)) {
+            config.thinkingConfig = { thinkingBudget: 0 };
+        }
         const response = await ai.models.generateContentStream({
-            model: 'gemini-flash-latest',
+            model: model,
             contents: messagesWithSystem,
+            config: config,
         });
 
         let fullText = '';
@@ -681,7 +766,7 @@ async function sendToGemma(transcription) {
         const inputChars = systemPromptChars + historyChars;
         const outputChars = fullText.length;
 
-        incrementCharUsage('gemini', 'gemini-flash-latest', inputChars + outputChars);
+        incrementCharUsage('gemini', model, inputChars + outputChars);
 
         if (fullText.trim()) {
             groqConversationHistory.push({
@@ -739,12 +824,18 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
                 sendToRenderer('session-initializing', false);
             }
             return {
+                // Marks this as the stand-in used when there's no Gemini key, so
+                // send-text-message knows text sent here would be a second answer
+                // to a question it has already queued.
+                isLocalTextShim: true,
                 close: async () => {},
                 sendRealtimeInput: async (input) => {
                     if (input && input.text) {
-                        if (hasOpenaiKey()) await sendToOpenAI(input.text);
-                        else if (hasGroqKey()) await sendToGroq(input.text);
-                        else await sendToGemma(input.text);
+                        await enqueueResponse('speech', async () => {
+                            if (hasOpenaiKey()) await sendToOpenAI(input.text);
+                            else if (hasGroqKey()) await sendToGroq(input.text);
+                            else await sendToGemma(input.text);
+                        });
                     }
                 }
             };
@@ -764,7 +855,7 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
 
     try {
         const session = await client.live.connect({
-            model: 'gemini-2.0-flash-exp',
+            model: LIVE_MODEL,
             callbacks: {
                 onopen: function () {
                     sendToRenderer('update-status', 'Live session connected');
@@ -784,14 +875,19 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
 
                     if (message.serverContent?.generationComplete) {
                         if (currentTranscription.trim() !== '') {
-                            if (hasOpenaiKey()) {
-                                sendToOpenAI(currentTranscription);
-                            } else if (hasGroqKey()) {
-                                sendToGroq(currentTranscription);
-                            } else {
-                                sendToGemma(currentTranscription);
-                            }
+                            // Snapshot before queueing: currentTranscription keeps
+                            // accumulating while this turn waits its place in line.
+                            const transcription = currentTranscription;
                             currentTranscription = '';
+                            enqueueResponseDetached(
+                                'speech',
+                                async () => {
+                                    if (hasOpenaiKey()) await sendToOpenAI(transcription);
+                                    else if (hasGroqKey()) await sendToGroq(transcription);
+                                    else await sendToGemma(transcription);
+                                },
+                                { droppable: true }
+                            );
                         }
                         messageBuffer = '';
                     }
@@ -818,7 +914,14 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
                     if (sessionParams && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
                         attemptReconnect();
                     } else {
-                        sendToRenderer('update-status', 'Session closed');
+                        // Show why, not just that. A retired model or a rejected config
+                        // closes the socket the same way a network drop does, and
+                        // "Session closed" alone sends you looking at your wifi.
+                        const reason = (e && e.reason ? String(e.reason) : '').trim();
+                        sendToRenderer(
+                            'update-status',
+                            reason ? `Session closed: ${reason.slice(0, 120)}` : 'Session closed'
+                        );
                     }
                 },
             },
@@ -1075,9 +1178,14 @@ async function sendAudioToGemini(base64Data, geminiSessionRef) {
     }
 }
 
+// Only some Gemini models accept thinkingConfig.thinkingBudget; the rest reject the
+// request outright with a 400, so this is an allowlist rather than a try/catch.
+const MODELS_SUPPORTING_THINKING_BUDGET = new Set(['gemini-flash-latest']);
+
 async function sendImageToGeminiHttp(base64Data, prompt) {
-    // Get available model based on rate limits
-    const model = getAvailableModel();
+    // Screenshots are a path the user waits on with nothing on screen, so this picks
+    // for latency rather than for the strongest model. See getFastAnswerModel.
+    const model = getFastAnswerModel();
 
     const apiKey = getApiKey();
     if (!apiKey) {
@@ -1097,10 +1205,30 @@ async function sendImageToGeminiHttp(base64Data, prompt) {
             { text: prompt },
         ];
 
+        // Thinking tokens are generated before anything visible streams, so the whole
+        // budget lands in the user's wait. Turning it off measurably halves flash's
+        // time to first token (45.9s -> 24.9s). flash-lite rejects the field with a
+        // 400, and doesn't need it - it answers in ~2s as-is.
+        const config = {};
+        if (MODELS_SUPPORTING_THINKING_BUDGET.has(model)) {
+            config.thinkingConfig = { thinkingBudget: 0 };
+        }
+
+        // The profile prompt, same as every other answer path already sends. It costs
+        // ~640 tokens of prefill (~140ms to first token) and pays that back several
+        // times over: without it the model pads the answer out to roughly double the
+        // length, so the response actually completes sooner with it than without
+        // (median 1.6s vs 2.4s), and it stops screenshots being the one path that
+        // ignores the user's profile and custom prompt.
+        if (currentSystemPrompt) {
+            config.systemInstruction = currentSystemPrompt;
+        }
+
         console.log(`Sending image to ${model} (streaming)...`);
         const response = await ai.models.generateContentStream({
             model: model,
             contents: contents,
+            config: config,
         });
 
         // Increment count after successful call
@@ -1271,15 +1399,18 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
                 return result;
             }
 
-            if (hasOpenaiKey()) {
-                return await sendImageToOpenAI(data, prompt);
-            } else if (hasGroqKey()) {
-                return await sendImageToGroq(data, prompt);
-            }
+            // Serialized against in-flight speech turns so the two don't
+            // clobber each other in the response pane.
+            return await enqueueResponse('screenshot', async () => {
+                if (hasOpenaiKey()) {
+                    return await sendImageToOpenAI(data, prompt);
+                } else if (hasGroqKey()) {
+                    return await sendImageToGroq(data, prompt);
+                }
 
-            // Use HTTP API instead of realtime session
-            const result = await sendImageToGeminiHttp(data, prompt);
-            return result;
+                // Use HTTP API instead of realtime session
+                return await sendImageToGeminiHttp(data, prompt);
+            });
         } catch (error) {
             console.error('Error sending image:', error);
             return { success: false, error: error.message };
@@ -1315,15 +1446,15 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         try {
             console.log('Sending text message:', text);
 
-            if (hasOpenaiKey()) {
-                sendToOpenAI(text.trim());
-            } else if (hasGroqKey()) {
-                sendToGroq(text.trim());
-            } else {
-                sendToGemma(text.trim());
-            }
+            enqueueResponseDetached('text', async () => {
+                if (hasOpenaiKey()) await sendToOpenAI(text.trim());
+                else if (hasGroqKey()) await sendToGroq(text.trim());
+                else await sendToGemma(text.trim());
+            });
 
-            if (geminiSessionRef.current) {
+            // The shim would answer the same question a second time; a real Live
+            // session just needs the text for conversational context.
+            if (geminiSessionRef.current && !geminiSessionRef.current.isLocalTextShim) {
                 await geminiSessionRef.current.sendRealtimeInput({ text: text.trim() });
             }
             return { success: true };
@@ -1416,8 +1547,8 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     ipcMain.handle('update-google-search-setting', async (event, enabled) => {
         try {
             console.log('Google Search setting updated to:', enabled);
-            // The setting is already saved in localStorage by the renderer
-            // This is just for logging/confirmation
+            // The renderer has already persisted this via updatePreference();
+            // getEnabledTools() reads that same store on the next session.
             return { success: true };
         } catch (error) {
             console.error('Error updating Google Search setting:', error);

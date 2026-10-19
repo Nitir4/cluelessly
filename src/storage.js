@@ -31,7 +31,14 @@ const DEFAULT_PREFERENCES = {
     googleSearchEnabled: false,
     ollamaHost: 'http://127.0.0.1:11434',
     ollamaModel: 'llama3.1',
-    whisperModel: 'Xenova/whisper-small',
+    // base runs ~0.4x realtime on CPU; small is ~0.9x, which can't keep pace with the
+    // forced-flush cadence and starts dropping chunks under load.
+    whisperModel: 'Xenova/whisper-base',
+    // How a screenshot and live speech combine:
+    //   'fused'       - the screenshot is the question, recent speech rides along as
+    //                   context, and audio holds its own turns while it's in flight.
+    //   'independent' - each channel answers on its own (still serialized).
+    inputArbitration: 'fused',
 };
 
 const DEFAULT_KEYBINDS = null; // null means use system defaults
@@ -382,6 +389,28 @@ function getAvailableModel() {
     return 'gemini-flash-latest'; // Default to flash for paid API users
 }
 
+// Answers the user is actively waiting on go through this instead of
+// getAvailableModel() - both the screenshot path and the spoken-question path.
+// Measured on a 1280px code screenshot, median of 4 streamed trials:
+//
+//   gemini-flash-latest       TTFT 45.9s   complete 46.8s
+//   gemini-flash-lite-latest  TTFT  1.9s   complete  2.0s
+//
+// Same answer length either way (~1500 chars), so flash-latest buys nothing for a
+// 23x wait. The daily-limit order is the reverse of getAvailableModel(): burn
+// flash-lite first and only fall back to flash once flash-lite's RPD is gone.
+function getFastAnswerModel() {
+    const todayLimits = getTodayLimits();
+
+    if (todayLimits.flashLite.count < 20) {
+        return 'gemini-flash-lite-latest';
+    } else if (todayLimits.flash.count < 20) {
+        return 'gemini-flash-latest';
+    }
+
+    return 'gemini-flash-lite-latest'; // Paid keys aren't capped; stay on the fast one.
+}
+
 function getModelForToday() {
     const todayEntry = getTodayLimits();
     const groq = todayEntry.groq;
@@ -543,6 +572,7 @@ module.exports = {
     getTodayLimits,
     incrementLimitCount,
     getAvailableModel,
+    getFastAnswerModel,
     incrementCharUsage,
     getModelForToday,
 

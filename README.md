@@ -2,6 +2,14 @@
 
 # I do not support any form of cheating. This was simply built to see if i can build it or not. I am a firm believer in "git gud" for stuff in my life.
 
+> **Attribution.** Cluelessly is a modified fork of
+> [sohzm/cheating-daddy](https://github.com/sohzm/cheating-daddy), which is
+> licensed under the GNU General Public License v3.0. The original Electron
+> shell, Lit component views, prompt scaffolding, and bundled assets
+> (`SystemAudioDump`, `lit-*`, `marked`, `highlight.js`) come from that project.
+> This fork is likewise distributed under the GPL-3.0 — see [LICENSE](LICENSE)
+> and [Changes From Upstream](#changes-from-upstream).
+
 Cluelessly is a desktop AI assistant built as an Electron overlay window. It is designed to sit on top of other apps, stay out of the way when needed, and provide fast AI-guided responses with local persistence for settings, shortcuts, and session history.
 
 ## What It Does
@@ -240,3 +248,61 @@ The storage layer also contains a migration path from older config directory nam
 - If local mode fails, verify that Ollama is running and that the selected model exists locally.
 - If AI requests fail in BYOK mode, confirm that at least one supported API key is saved.
 - If the first Whisper load is slow, wait for the model download to finish before retrying.
+## Changes From Upstream
+
+This program is a modified version of
+[sohzm/cheating-daddy](https://github.com/sohzm/cheating-daddy). Modifications
+were made between 2026-07-23 and 2026-08-30 by the Cluelessly maintainer, and
+are released under the GPL-3.0 on the same terms as the original.
+
+Substantive changes in this fork:
+
+- **Linux support.** The startup path forces X11/XWayland
+  (`ELECTRON_OZONE_PLATFORM_HINT=x11`) so global shortcuts, window positioning,
+  and overlay compositing behave predictably on Wayland desktops. Upstream
+  targeted macOS and Windows; Electron's `setContentProtection()` is a no-op on
+  Linux, so overlay behavior there depends on the compositor and portal in use.
+- **Overlay and window behavior.** Transparent frameless shell, click-through
+  mouse passthrough, focus-less toggling via `showInactive()`, persistence
+  across workspaces and full-screen apps, edge and corner resize handles, and an
+  emergency shortcut that clears in-memory state and hides the window.
+- **Local AI mode.** Ollama for chat and on-device Whisper for speech-to-text
+  (`src/utils/localai.js`), with voice-activity detection, pre-roll buffering,
+  and forced flush.
+- **Additional providers.** Groq and OpenAI alongside the original Gemini
+  integration, selected through a bring-your-own-key settings flow.
+- **Latency work on the answer path.** Quota-aware fast-model routing
+  (`getFastAnswerModel`), conditional `thinkingConfig` per model, a shorter
+  system prompt on the image path, and screenshot downscaling to 1024px.
+- **Answer serialization.** A promise-chain queue with depth-based backpressure
+  so concurrent speech and screenshot turns stream into the shared response
+  pane sequentially instead of interleaving.
+- **Fixes.** Replaced the retired `gemini-2.0-flash-exp` Live model ID; read
+  `googleSearchEnabled` from `preferences.json` rather than an unwritten
+  renderer store; routed the spoken-question path off a hardcoded slow model.
+- **Packaging and integration.** Electron Forge configuration, asar unpack rules
+  for native ONNX Runtime binaries, and a Linux desktop launcher installer.
+
+Renamed from the upstream project; `FeedbackView.js` was removed.
+
+## License
+
+Copyright (C) 2026 the Cluelessly contributors.
+Portions copyright (C) the cheating-daddy contributors.
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+
+The full license text is in [LICENSE](LICENSE).
+
+Bundled third-party assets retain their own licenses: `lit` (BSD-3-Clause),
+`marked` (MIT), `highlight.js` (BSD-3-Clause).

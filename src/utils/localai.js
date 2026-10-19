@@ -18,17 +18,66 @@ let speechBuffers = [];
 let silenceFrameCount = 0;
 let speechFrameCount = 0;
 
+// Audio arrives from the renderer in 100ms chunks (renderer.js AUDIO_CHUNK_DURATION),
+// so one VAD frame == 100ms. All frame counts below are in those units.
+const FRAME_MS = 100;
+
 // VAD configuration
+// maxUtteranceFrames caps how long we'll buffer continuous speech before forcing a
+// transcription, so a speaker who never pauses still produces text on a fixed cadence.
 const VAD_MODES = {
-    NORMAL: { energyThreshold: 0.01, speechFramesRequired: 3, silenceFramesRequired: 30 },
-    LOW_BITRATE: { energyThreshold: 0.008, speechFramesRequired: 4, silenceFramesRequired: 35 },
-    AGGRESSIVE: { energyThreshold: 0.015, speechFramesRequired: 2, silenceFramesRequired: 20 },
-    VERY_AGGRESSIVE: { energyThreshold: 0.02, speechFramesRequired: 2, silenceFramesRequired: 15 },
+    NORMAL: { energyThreshold: 0.01, speechFramesRequired: 3, silenceFramesRequired: 30, maxUtteranceFrames: 100 },
+    LOW_BITRATE: { energyThreshold: 0.008, speechFramesRequired: 4, silenceFramesRequired: 35, maxUtteranceFrames: 100 },
+    AGGRESSIVE: { energyThreshold: 0.015, speechFramesRequired: 2, silenceFramesRequired: 20, maxUtteranceFrames: 100 },
+    VERY_AGGRESSIVE: { energyThreshold: 0.02, speechFramesRequired: 2, silenceFramesRequired: 15, maxUtteranceFrames: 100 },
 };
 let vadConfig = VAD_MODES.VERY_AGGRESSIVE;
 
+// Frames of audio carried from a forced flush into the next buffer. Whisper mangles
+// words cut at a hard boundary, so the next chunk re-hears the tail of this one.
+const OVERLAP_FRAMES = 3;
+
+// Speech isn't confirmed until speechFramesRequired frames in, so those frames — the
+// onset of the first word — would otherwise be dropped. Keep a short rolling pre-roll
+// of recent audio and prepend it when an utterance opens.
+const PREROLL_FRAMES = 5;
+let prerollBuffers = [];
+
 // Audio resampling buffer
 let resampleRemainder = Buffer.alloc(0);
+
+// Transcript accumulated across forced flushes, held back until the utterance reads
+// as finished. Keeps Ollama answering whole questions instead of every 10s fragment.
+let pendingTranscript = '';
+
+// Serializes transcribe+respond work. VAD keeps running while a flush is in flight,
+// so without this two whisper calls can hit one ONNX session and two Ollama streams
+// can interleave into the same new-response/update-response channel.
+let sttQueue = Promise.resolve();
+let sttQueueDepth = 0;
+
+// If whisper can't keep up with the forced cadence the backlog grows without bound.
+// Past this depth we drop forced flushes (never silence-triggered ones).
+const MAX_QUEUE_DEPTH = 2;
+
+// Raised from the moment a screenshot is requested until its answer is done. In fused
+// mode a screenshot is the deliberate question and speech is only context, so audio
+// must not fire a competing turn in that window.
+let imageTurnActive = false;
+
+// How long a transcript stays relevant as context for a screenshot. Older speech is
+// probably about something else on screen and would just mislead the model.
+const CONTEXT_MAX_AGE_MS = 30000;
+let pendingTranscriptAt = 0;
+
+function getArbitrationMode() {
+    try {
+        const prefs = require('../storage').getPreferences();
+        return prefs.inputArbitration === 'independent' ? 'independent' : 'fused';
+    } catch (error) {
+        return 'fused';
+    }
+}
 
 // ── Audio Resampling (24kHz → 16kHz) ──
 
@@ -83,7 +132,9 @@ function processVAD(pcm16kBuffer) {
 
         if (!isSpeaking && speechFrameCount >= vadConfig.speechFramesRequired) {
             isSpeaking = true;
-            speechBuffers = [];
+            // Open with the pre-roll so the first word's onset isn't clipped.
+            speechBuffers = prerollBuffers.slice();
+            prerollBuffers = [];
             console.log('[LocalAI] Speech started (RMS:', rms.toFixed(4), ')');
             sendToRenderer('update-status', 'Listening... (speech detected)');
         }
@@ -99,15 +150,50 @@ function processVAD(pcm16kBuffer) {
             // Trigger transcription with accumulated audio
             const audioData = Buffer.concat(speechBuffers);
             speechBuffers = [];
-            handleSpeechEnd(audioData);
+            enqueueSpeech(audioData, { final: true });
             return;
         }
     }
 
     // Accumulate audio during speech
-    if (isSpeaking) {
+    if (!isSpeaking) {
+        prerollBuffers.push(Buffer.from(pcm16kBuffer));
+        if (prerollBuffers.length > PREROLL_FRAMES) prerollBuffers.shift();
+    } else {
         speechBuffers.push(Buffer.from(pcm16kBuffer));
+
+        // Still talking past the ceiling — flush what we have so text keeps flowing,
+        // keeping the tail so the next chunk doesn't start mid-word.
+        if (speechBuffers.length >= vadConfig.maxUtteranceFrames) {
+            const seconds = ((speechBuffers.length * FRAME_MS) / 1000).toFixed(1);
+            console.log(`[LocalAI] Utterance hit ${seconds}s ceiling, forcing flush`);
+            sendToRenderer('update-status', 'Transcribing...');
+
+            const audioData = Buffer.concat(speechBuffers);
+            speechBuffers = speechBuffers.slice(-OVERLAP_FRAMES);
+            silenceFrameCount = 0;
+            enqueueSpeech(audioData, { final: false });
+        }
     }
+}
+
+// ── Work Queue ──
+
+function enqueueSpeech(audioData, { final }) {
+    // A forced flush is skippable; a silence-triggered one closes out an utterance and
+    // carries the pending transcript, so it must never be dropped.
+    if (!final && sttQueueDepth >= MAX_QUEUE_DEPTH) {
+        console.warn('[LocalAI] Whisper behind by', sttQueueDepth, 'chunks — dropping forced flush');
+        return;
+    }
+
+    sttQueueDepth++;
+    sttQueue = sttQueue
+        .then(() => handleSpeechEnd(audioData, final))
+        .catch(error => console.error('[LocalAI] Speech handling error:', error))
+        .finally(() => {
+            sttQueueDepth--;
+        });
 }
 
 // ── Whisper Transcription ──
@@ -128,11 +214,20 @@ async function loadWhisperPipeline(modelName) {
         const { app } = require('electron');
         const path = require('path');
         env.cacheDir = path.join(app.getPath('userData'), 'whisper-models');
+
+        // Deliberately 'cpu', not 'auto'. 'auto' selects the CUDA execution provider
+        // whenever an NVIDIA GPU is present, which then throws if the system CUDA
+        // runtime doesn't match the one onnxruntime-node was built against (it wants
+        // CUDA 12). There is no recovering in-process: once the CUDA provider fails to
+        // load, ORT stays poisoned and a retry with 'cpu' fails identically, so local
+        // mode would be dead for the whole session. CPU is well within budget here —
+        // whisper-base runs ~0.4x realtime, whisper-small ~0.9x.
+        const device = process.env.CLUELESSLY_WHISPER_DEVICE || 'cpu';
         whisperPipeline = await pipeline('automatic-speech-recognition', modelName, {
             dtype: 'q8',
-            device: 'auto',
+            device,
         });
-        console.log('[LocalAI] Whisper model loaded successfully');
+        console.log(`[LocalAI] Whisper model loaded successfully (device: ${device})`);
         sendToRenderer('whisper-downloading', false);
         isWhisperLoading = false;
         return whisperPipeline;
@@ -181,26 +276,86 @@ async function transcribeAudio(pcm16kBuffer) {
 
 // ── Speech End Handler ──
 
-async function handleSpeechEnd(audioData) {
+// Consecutive chunks share OVERLAP_FRAMES of audio, so whisper re-hears the seam and
+// repeats a word or two. Drop the longest run of trailing words in `head` that the new
+// chunk starts with.
+function joinOverlapping(head, tail) {
+    if (!head) return tail;
+    if (!tail) return head;
+
+    const headWords = head.split(/\s+/);
+    const tailWords = tail.split(/\s+/);
+    const normalize = w => w.toLowerCase().replace(/[.,!?;:]/g, '');
+    const maxOverlap = Math.min(6, headWords.length, tailWords.length);
+
+    for (let n = maxOverlap; n > 0; n--) {
+        const headTail = headWords.slice(-n).map(normalize).join(' ');
+        const tailHead = tailWords.slice(0, n).map(normalize).join(' ');
+        if (headTail && headTail === tailHead) {
+            return [...headWords, ...tailWords.slice(n)].join(' ');
+        }
+    }
+
+    return `${head} ${tail}`;
+}
+
+// Whisper punctuates, so a terminator is a reliable signal the speaker finished a
+// thought — worth answering without waiting for them to fall silent.
+function endsUtterance(text) {
+    return /[.!?]["')\]]?$/.test(text.trim());
+}
+
+async function handleSpeechEnd(audioData, final = true) {
     if (!isLocalActive) return;
 
     // Minimum audio length check (~0.5 seconds at 16kHz, 16-bit)
     if (audioData.length < 16000) {
         console.log('[LocalAI] Audio too short, skipping');
-        sendToRenderer('update-status', 'Listening...');
-        return;
+        if (!final) return;
+        return flushPending();
     }
 
     const transcription = await transcribeAudio(audioData);
 
+    if (!isLocalActive) return;
+
     if (!transcription || transcription.trim() === '' || transcription.trim().length < 2) {
         console.log('[LocalAI] Empty transcription, skipping');
+        if (!final) return;
+        return flushPending();
+    }
+
+    pendingTranscript = joinOverlapping(pendingTranscript, transcription.trim());
+    pendingTranscriptAt = Date.now();
+
+    // A screenshot is mid-flight and owns this exchange — keep transcribing so the text
+    // is available as context, but don't answer over the top of it.
+    if (imageTurnActive && getArbitrationMode() === 'fused') {
+        sendToRenderer('update-status', 'Screenshot in progress, holding speech...');
+        return;
+    }
+
+    // Mid-utterance: show the running transcript but hold the LLM until the thought
+    // closes, so one question gets one answer instead of one per chunk.
+    if (!final && !endsUtterance(pendingTranscript)) {
+        sendToRenderer('update-status', 'Listening... ' + pendingTranscript.slice(-60));
+        return;
+    }
+
+    return flushPending();
+}
+
+async function flushPending() {
+    const transcript = pendingTranscript.trim();
+    pendingTranscript = '';
+
+    if (transcript.length < 2) {
         sendToRenderer('update-status', 'Listening...');
         return;
     }
 
     sendToRenderer('update-status', 'Generating response...');
-    await sendToOllama(transcription);
+    await sendToOllama(transcript);
 }
 
 // ── Ollama Chat ──
@@ -302,7 +457,11 @@ async function initializeLocalSession(ollamaHost, model, whisperModel, profile, 
         speechBuffers = [];
         silenceFrameCount = 0;
         speechFrameCount = 0;
+        prerollBuffers = [];
         resampleRemainder = Buffer.alloc(0);
+        pendingTranscript = '';
+        pendingTranscriptAt = 0;
+        imageTurnActive = false;
         localConversationHistory = [];
 
         // Initialize conversation session
@@ -339,7 +498,11 @@ function closeLocalSession() {
     speechBuffers = [];
     silenceFrameCount = 0;
     speechFrameCount = 0;
+    prerollBuffers = [];
     resampleRemainder = Buffer.alloc(0);
+    pendingTranscript = '';
+    pendingTranscriptAt = 0;
+    imageTurnActive = false;
     localConversationHistory = [];
     ollamaClient = null;
     ollamaModel = null;
@@ -366,7 +529,43 @@ async function sendLocalText(text) {
     }
 }
 
+// Screenshots arrive on their own IPC path, so without this they'd run concurrently
+// with an in-flight audio turn — two Ollama streams interleaving into the same
+// new-response/update-response channel and two writers racing on the history array.
+// Chaining onto sttQueue makes audio and image turns share one lane.
 async function sendLocalImage(base64Data, prompt) {
+    // Claim the exchange immediately, not when the queue reaches us — otherwise audio
+    // turns queued behind an in-flight one would still answer first.
+    imageTurnActive = true;
+    const run = sttQueue
+        .then(() => sendLocalImageNow(base64Data, withSpeechContext(prompt)))
+        .finally(() => {
+            imageTurnActive = false;
+        });
+    sttQueue = run.catch(() => {});
+    return run;
+}
+
+// In fused mode the speech heard just before the screenshot is usually what the
+// screenshot is *about* ("what's the complexity here?"), so it belongs in the same
+// request rather than as a competing question. Consuming it also stops it firing a
+// second answer once the image turn releases the queue.
+function withSpeechContext(prompt) {
+    if (getArbitrationMode() !== 'fused') return prompt;
+
+    const transcript = pendingTranscript.trim();
+    const fresh = Date.now() - pendingTranscriptAt <= CONTEXT_MAX_AGE_MS;
+    if (!transcript || !fresh) {
+        if (transcript) pendingTranscript = '';
+        return prompt;
+    }
+
+    pendingTranscript = '';
+    console.log('[LocalAI] Fusing speech context into image turn:', transcript.slice(0, 80));
+    return `${prompt}\n\nContext — this was said just before the screenshot was taken:\n"${transcript}"`;
+}
+
+async function sendLocalImageNow(base64Data, prompt) {
     if (!isLocalActive || !ollamaClient) {
         return { success: false, error: 'No active local session' };
     }

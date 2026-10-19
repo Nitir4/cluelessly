@@ -498,6 +498,7 @@ export class MainView extends LitElement {
         _ollamaHost: { state: true },
         _ollamaModel: { state: true },
         _whisperModel: { state: true },
+        _inputArbitration: { state: true },
         _showLocalHelp: { state: true },
     };
 
@@ -520,7 +521,8 @@ export class MainView extends LitElement {
         this._showLocalHelp = false;
         this._ollamaHost = 'http://127.0.0.1:11434';
         this._ollamaModel = 'llama3.1';
-        this._whisperModel = 'Xenova/whisper-small';
+        this._whisperModel = 'Xenova/whisper-base';
+        this._inputArbitration = 'fused';
 
         this._animId = null;
         this._time = 0;
@@ -554,7 +556,8 @@ export class MainView extends LitElement {
             // Load local AI settings
             this._ollamaHost = prefs.ollamaHost || 'http://127.0.0.1:11434';
             this._ollamaModel = prefs.ollamaModel || 'llama3.1';
-            this._whisperModel = prefs.whisperModel || 'Xenova/whisper-small';
+            this._whisperModel = prefs.whisperModel || 'Xenova/whisper-base';
+            this._inputArbitration = prefs.inputArbitration || 'fused';
 
             this.requestUpdate();
         } catch (e) {
@@ -742,6 +745,12 @@ export class MainView extends LitElement {
         this.requestUpdate();
     }
 
+    async _saveInputArbitration(val) {
+        this._inputArbitration = val;
+        await cluelessly.storage.updatePreference('inputArbitration', val);
+        this.requestUpdate();
+    }
+
     _handleProfileChange(e) {
         this.onProfileChange(e.target.value);
     }
@@ -907,11 +916,27 @@ export class MainView extends LitElement {
                     @change=${e => this._saveWhisperModel(e.target.value)}
                 >
                     <option value="Xenova/whisper-tiny" ?selected=${this._whisperModel === 'Xenova/whisper-tiny'}>Tiny (fastest, least accurate)</option>
-                    <option value="Xenova/whisper-base" ?selected=${this._whisperModel === 'Xenova/whisper-base'}>Base</option>
-                    <option value="Xenova/whisper-small" ?selected=${this._whisperModel === 'Xenova/whisper-small'}>Small (recommended)</option>
+                    <option value="Xenova/whisper-base" ?selected=${this._whisperModel === 'Xenova/whisper-base'}>Base (recommended)</option>
+                    <option value="Xenova/whisper-small" ?selected=${this._whisperModel === 'Xenova/whisper-small'}>Small (slower, more accurate)</option>
                     <option value="Xenova/whisper-medium" ?selected=${this._whisperModel === 'Xenova/whisper-medium'}>Medium (most accurate, slowest)</option>
                 </select>
                 <div class="form-hint">${this.whisperDownloading ? 'Downloading model...' : 'Downloaded automatically on first use'}</div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Screenshot vs. Speech</label>
+                <select
+                    .value=${this._inputArbitration}
+                    @change=${e => this._saveInputArbitration(e.target.value)}
+                >
+                    <option value="fused" ?selected=${this._inputArbitration === 'fused'}>Screenshot leads, speech as context</option>
+                    <option value="independent" ?selected=${this._inputArbitration === 'independent'}>Keep both separate</option>
+                </select>
+                <div class="form-hint">
+                    ${this._inputArbitration === 'fused'
+                        ? 'A screenshot becomes the question; recent speech rides along as context.'
+                        : 'Speech and screenshots each get their own answer.'}
+                </div>
             </div>
 
             ${this._renderStartButton()}
