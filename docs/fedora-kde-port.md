@@ -1,10 +1,25 @@
-# Running Cluelessly on Fedora KDE Plasma
+# Cluelessly on Fedora KDE Plasma
 
-Cluelessly is an adaptation of [Cheating Daddy](https://github.com/sohzm/cheating-daddy). The Linux work made the Electron overlay usable on the original Fedora KDE Plasma setup. It covers launching the window, registering keyboard controls, moving and resizing the window, and starting the packaged app from the desktop. These checks can run without an AI provider account.
+On Fedora KDE Plasma, I could keep the overlay visible locally while KWin left it out of the shared display. When I tried to get the same result in Hyprland, the other person couldn't see the overlay's contents, but they could see a black blob where the overlay was. Those are my original observations. I didn't retain screenshots, the exact compositor versions, or the name of the app used to share the display.
 
-## What changed and why it worked
+| Original setup | What I saw locally | What appeared on the receiving side |
+| --- | --- | --- |
+| **Fedora KDE Plasma / KWin** | Overlay over the desktop | Desktop with the overlay omitted |
+| **Hyprland experiment** | Overlay over the desktop | Black rectangle where the overlay sat |
 
-The comparison below uses [Cheating Daddy v0.7.0](https://github.com/sohzm/cheating-daddy/tree/v0.7.0), the upstream release line reflected in Cluelessly's package metadata. The upstream app already had an Electron overlay, transparency, click-through, visibility toggling, and a Linux AppImage maker. Its README described Linux support as experimental. Cluelessly kept the existing overlay and adapted the launch path and desktop controls.
+## What made the difference
+
+On Linux, the compositor controls what appears in its screen capture. KWin's Wayland screencast feature can exclude a window from the capture. Plasma 6.6 introduced **Hide from Screencast**. Plasma 6.7 added a persistent window rule and renamed the menu action **Hide from screenshots and screen recordings**. Hyprland documents that its corresponding window rule replaces the window with a black rectangle, which matches what I saw. [Plasma 6.6 announcement](https://kde.org/announcements/plasma/6/6.6.0/#screenshots-and-screen-recording) · [Plasma 6.7 changelog](https://kde.org/announcements/changelogs/plasma/6/6.6.5-6.7.0/) · [Persistent KWin window rules](https://blogs.kde.org/2026/02/21/this-week-in-plasma-6.6-is-here/) · [Hyprland window rules](https://wiki.hypr.land/0.53.0/configuring/window-rules/)
+
+The app still calls Electron's inherited `setContentProtection(true)`. Electron documents that API for Windows and macOS. Windows has an OS-level capture exclusion. macOS has an OS-level window sharing control whose behavior depends on the capture API, including the limits Electron documents for ScreenCaptureKit. On Fedora, the exclusion is KWin's own setting. XWayland is the compatibility path used for Electron's window controls and shortcuts. [Window code](../src/utils/window.js#L45) · [Electron content protection](https://www.electronjs.org/docs/latest/api/browser-window#winsetcontentprotectionenable-macos-windows)
+
+## How the port evolved
+
+1. **Early experiment.** The first React/Vite version documented a KDE portal shortcut path and an alternate Hyprland path where compositor keybindings called a local shortcut relay. Its Hyprland config also included a commented-out capture rule. These files show what I tried. They cannot establish how a particular sharing app displayed the window. [Early notes](https://github.com/Nitir4/cluelessly/blob/a6f750986cbc2acbf6840562350b44f2cd2d97c3/README.md) · [Historical Hyprland config](https://github.com/Nitir4/cluelessly/blob/a6f750986cbc2acbf6840562350b44f2cd2d97c3/hyprland-shortcuts.conf)
+2. **Cluelessly's Electron Forge path.** The upstream integration replaced the React/Vite launch path with the Electron Forge entry point and Lit UI, made X11 the default in the Linux npm launch scripts, and removed the compositor-specific launcher and relay. In a KDE Wayland session that lets the pinned Electron runtime use XWayland. [Switch to Electron Forge](https://github.com/Nitir4/cluelessly/commit/50258836841c6895201b3ea926e694c326459a06) · [Current launch scripts](../package.json)
+3. **Packaged KDE launch.** Later commits set the app's name and install a per-user desktop entry pointing at the packaged executable. The entry uses `StartupWMClass=cluelessly` so KDE can associate it with the window. KWin's capture toggle is a separate desktop setting. [App naming change](https://github.com/Nitir4/cluelessly/commit/ad5b61d5a6b84955914b61ac608b6905b8f440b0) · [Desktop launcher change](https://github.com/Nitir4/cluelessly/commit/0c70900773e0b71351c33c02784f80676d24e95e)
+
+The upstream comparison uses [Cheating Daddy v0.7.0](https://github.com/sohzm/cheating-daddy/tree/v0.7.0). It already supplied the transparent overlay, click-through, visibility toggling, and Linux AppImage maker. Cluelessly kept those behaviors and adapted the desktop integration.
 
 | Area | Cluelessly change | Why it matters |
 | --- | --- | --- |
@@ -18,7 +33,7 @@ The X11 compatibility path is relevant to other Plasma environments with XWaylan
 
 ## Build and run from a clean checkout
 
-Use a **Fedora KDE Plasma x86-64 desktop session** with Git and Node.js 22. The clean build was exercised using Node.js **22.22.0** and npm **10.9.4**. The project lockfile pins Electron **30.5.1**. On a Plasma Wayland session, XWayland must be available. Run the commands from a terminal inside the desktop session.
+Use a **Fedora KDE Plasma x86-64 Wayland session** with XWayland, Git, and Node.js **22.22.0** with npm **10.9.4**. The project lockfile pins Electron **30.5.1**. Use Plasma 6.6 or newer for the capture comparison. Run the commands from a terminal inside the desktop session.
 
 ```bash
 printf 'desktop=%s session=%s x11_display=%s\n' \
@@ -74,13 +89,15 @@ Keep just one copy of Cluelessly running. Check the following on a clean profile
 4. **Movement and resize.** Move the overlay with `Ctrl` and the arrow keys. On a display larger than the window, repeat a direction near an edge and observe the clamp. Use your KWin window-resize action to resize the frameless window and check that it stops at its minimum size.
 5. **Packaged launcher.** Quit the development copy, open Cluelessly from the application menu, and repeat the backend and shortcut checks.
 
-## Verification
+### Compare the receiving side of a KDE screencast
 
-On December 11, 2026, a clean x86-64 Linux checkout on Arch passed the pinned dependency install and `npm run package`. The bundled Sharp and ONNX native modules loaded, and Forge produced `out/Cluelessly-linux-x64/Cluelessly`. In a disposable Linux container, the launcher installer generated a desktop entry pointing to that binary. A separate isolated X11 smoke test launched the source with Electron 30.5.1 and a temporary profile. It reported `WM_CLASS` as `cluelessly`, moved right on `Ctrl+Right`, and hid and restored the window on `Ctrl+\` without a provider key. The Fedora KDE Plasma result comes from the original port, and the checklist above is for repeating it in KWin.
+1. **Pick the capture source.** In a test recording or call, share a whole display through KDE's Wayland screen sharing. Put a harmless sample window beneath Cluelessly. View the stream on the receiving side or play back the recording.
+2. **Compare before and after.** With Cluelessly focused, open KWin's Window Operations menu (`Alt+F3` by default). Compare the same scene with the capture exclusion action off and on. The local view should still show Cluelessly. With exclusion enabled, the receiving view should show the sample window underneath in place of the overlay.
+3. **Record the setup with the result.** Save the Plasma and KWin versions, the sharing app, the capture mode, and whether the overlay was visible, masked, or omitted. A whole-display capture tests a different path from sharing one application window. [KDE keyboard shortcuts](https://docs.kde.org/stable_kf6/en/khelpcenter/fundamentals/kbd.html)
 
 ## Scope and upstream references
 
-- The checked-in app is a prototype. Linux desktop compatibility does not establish support for every KWin distribution, screen-sharing configuration, audio route, or model provider. Use the desktop-only checks first to separate window behavior from provider or capture failures.
+- This prototype's original observations cover the Fedora KDE and Hyprland setups described above. Capture behavior can vary with the compositor version, sharing app, and capture path. The steps are for repeating the comparison on Fedora KDE.
 - The main branch retains the original provider integration, including model IDs that can expire. The [Fedora recovery branch](https://github.com/Nitir4/cluelessly/tree/recovery/fedora-20261019-031) contains later model-routing, audio, and session changes. Those changes are independent of the window and launcher steps above.
 - The renderer uses an older Electron configuration with Node integration and context isolation disabled. Evaluate the desktop approach with a current Electron runtime and your own renderer security settings before using it in a production app. [Electron security documentation](https://www.electronjs.org/docs/latest/tutorial/security)
 - Upstream supplied the Electron app structure, Lit UI, portions of the provider code, and bundled assets. This project is distributed under the [GNU GPL v3.0](../LICENSE).
