@@ -4,6 +4,8 @@
 
 Cluelessly is a desktop AI assistant built as an Electron overlay window. It is designed to sit on top of other apps, stay out of the way when needed, and provide fast AI-guided responses with local persistence for settings, shortcuts, and session history.
 
+Cluelessly adapts [Cheating Daddy](https://github.com/sohzm/cheating-daddy) and is distributed under the [GNU General Public License v3.0](LICENSE). The [Fedora KDE Plasma port guide](docs/fedora-kde-port.md) explains the changes against upstream and shows how to reproduce the desktop behavior.
+
 ## What It Does
 
 The app opens as a transparent, always-on-top desktop window with a custom sidebar, session controls, AI context settings, history, and help pages. It can act like an overlay or teleprompter-style assistant, and it supports multiple AI backends so you can run it with API keys or local tooling.
@@ -73,7 +75,7 @@ The project is split into a few main layers:
 
 ### Renderer UI
 
-`src/main.tsx` loads the React entry point in `src/App.tsx`. The repo also contains a set of legacy Lit-based UI components under `src/components/` that document earlier renderer flows and still show the project’s broader feature set.
+Electron loads `src/index.html`, which mounts the Lit renderer in `src/components/app/CluelesslyApp.js`. The repository also contains an alternate React/Vite renderer in `src/App.tsx` outside this launch path.
 
 ### Local Storage
 
@@ -86,15 +88,16 @@ The project is split into a few main layers:
 ├── forge.config.js          Electron Forge packaging config
 ├── install-desktop.sh       Linux desktop launcher installer
 ├── entitlements.plist       macOS entitlements
-├── index.html               App shell loaded by Electron/Vite
+├── index.html               Alternate Vite app shell
 ├── package.json             Scripts and dependencies
 ├── src/
 │   ├── index.js             Electron main process
 │   ├── preload.js           Preload bridge
 │   ├── storage.js           Local config, credentials, preferences, history
-│   ├── main.tsx             React entry point
-│   ├── App.tsx              Renderer shell UI
-│   ├── components/          Additional Lit-based renderer views
+│   ├── index.html           Active Electron renderer entry point
+│   ├── main.tsx             Alternate React entry point
+│   ├── App.tsx              Alternate React renderer
+│   ├── components/          Active Lit renderer and views
 │   ├── utils/               Window, AI, prompt, and cloud helpers
 │   └── assets/              Icons, audio tools, and bundled assets
 ├── tsconfig.json
@@ -104,9 +107,8 @@ The project is split into a few main layers:
 
 ## Requirements
 
-- Node.js 18 or newer
-- npm 9 or newer
-- Electron dependencies installed through `npm install`
+- Node.js 22 and npm 10 are the versions used for the [clean Linux build instructions](docs/fedora-kde-port.md#build-and-run-from-a-clean-checkout).
+- The committed lockfile pins the Electron runtime and contains a Git dependency. See the guide for the HTTPS install command.
 
 If you plan to use local AI mode, you also need:
 
@@ -116,10 +118,15 @@ If you plan to use local AI mode, you also need:
 
 ## Setup
 
-Install dependencies:
+Install the locked dependencies using the Linux CPU build. The command uses bundled native libraries and maps the lockfile's GitHub SSH URL to HTTPS for this install.
 
 ```bash
-npm install
+SHARP_IGNORE_GLOBAL_LIBVIPS=1 \
+ONNXRUNTIME_NODE_INSTALL_CUDA=skip \
+GIT_CONFIG_COUNT=1 \
+GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf \
+GIT_CONFIG_VALUE_0=ssh://git@github.com/ \
+npm ci --no-audit --no-fund
 ```
 
 Start the app in development mode:
@@ -171,11 +178,10 @@ The codebase also includes cloud-session wiring, but the current UI path is cent
 
 ## Desktop Launcher on Linux
 
-After building the Linux package, install a desktop entry with:
+After running `npm run package`, install a desktop entry with:
 
 ```bash
-chmod +x install-desktop.sh
-./install-desktop.sh
+bash install-desktop.sh
 ```
 
 The script:
@@ -206,7 +212,7 @@ Default Linux bindings:
 
 If a shortcut stops working, make sure only one instance of the app is running. If both `npm start` and the packaged build are open, the second instance will not own the global shortcuts.
 
-On Wayland desktops, the app forces X11/XWayland at startup and also offers an in-app shortcut setup path for desktop environments that support registering system-wide bindings.
+The Linux npm scripts select X11. In a Wayland session this uses XWayland. See the [port guide](docs/fedora-kde-port.md#check-the-desktop-behavior) for how to confirm the backend and diagnose a shortcut that failed to register.
 
 ## Data Storage
 
@@ -231,7 +237,7 @@ The storage layer also contains a migration path from older config directory nam
 
 - The app is built as a desktop overlay, so it behaves differently from a normal full-window app.
 - Transparency and click-through are controlled both in the renderer and in the Electron main process.
-- The renderer has both current React-based code and older Lit-based component code in the repository.
+- The Electron entry point uses the Lit renderer. React/Vite sources are an alternate implementation.
 - The app expects local data to be disposable and user-controlled; if you need a clean reset, remove the config directory or use the built-in reset and clear-data actions.
 
 ## Troubleshooting
